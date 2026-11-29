@@ -42,3 +42,38 @@ jobs:
 
       - name: Build desktop app
         run: go build ./cmd/syskit-gui
+
+  # The controller, the model and the refresh loop share state across
+  # goroutines, so the suite is also run once with the race detector.
+  race:
+    name: race detector
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Test with the race detector
+        run: go test -race -timeout 300s ./...
+
+  # A vulnerability in a dependency is a vulnerability in a tool whose job
+  # is to be trusted about the machine it runs on.
+  vulncheck:
+    name: govulncheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Install govulncheck
+        run: go install golang.org/x/vuln/cmd/govulncheck@latest
+
+      - name: Check dependencies
+        run: govulncheck ./...

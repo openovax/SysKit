@@ -1,7 +1,7 @@
 package cli
 
 import (
-	"syskit/internal/export"
+	"github.com/openovax/syskit/internal/export"
 )
 
 // The CSV columns come from package export, which the desktop's export

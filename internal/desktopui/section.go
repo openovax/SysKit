@@ -3,7 +3,7 @@ package desktopui
 import (
 	"time"
 
-	"syskit/internal/desktop"
+	"github.com/openovax/syskit/internal/desktop"
 )
 
 // What each page is, in one place.

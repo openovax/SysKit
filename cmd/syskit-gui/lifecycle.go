@@ -5,8 +5,8 @@ import (
 	"os"
 	"strconv"
 
-	"syskit/internal/config"
-	"syskit/internal/desktopui"
+	"github.com/openovax/syskit/internal/config"
+	"github.com/openovax/syskit/internal/desktopui"
 )
 
 // The window lifecycle, checked on a real desktop.

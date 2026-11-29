@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"strings"
 
-	"syskit/internal/domain"
-	"syskit/internal/ports"
+	"github.com/openovax/syskit/internal/domain"
+	"github.com/openovax/syskit/internal/ports"
 )
 
 const procStartTimeTailIndex = 19

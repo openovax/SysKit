@@ -3,7 +3,7 @@
 package common
 
 import (
-	"syskit/internal/domain"
+	"github.com/openovax/syskit/internal/domain"
 )
 
 // signalProcess reports that this platform cannot end a process.

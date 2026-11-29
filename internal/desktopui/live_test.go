@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"syskit/internal/desktop"
-	"syskit/internal/domain"
+	"github.com/openovax/syskit/internal/desktop"
+	"github.com/openovax/syskit/internal/domain"
 )
 
 // Live data: the page collects on its own while someone is looking at it, and

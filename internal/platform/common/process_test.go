@@ -13,7 +13,7 @@ import (
 	"github.com/shirou/gopsutil/v4/cpu"
 	gprocess "github.com/shirou/gopsutil/v4/process"
 
-	"syskit/internal/domain"
+	"github.com/openovax/syskit/internal/domain"
 )
 
 type fakeProcessSource struct {

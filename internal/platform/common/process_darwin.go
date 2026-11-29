@@ -19,7 +19,7 @@ import (
 	gprocess "github.com/shirou/gopsutil/v4/process"
 	"golang.org/x/sys/unix"
 
-	"syskit/internal/domain"
+	"github.com/openovax/syskit/internal/domain"
 )
 
 // Reading a whole machine's processes on macOS.

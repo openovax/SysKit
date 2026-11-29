@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"syskit/internal/domain"
-	"syskit/internal/service"
+	"github.com/openovax/syskit/internal/domain"
+	"github.com/openovax/syskit/internal/service"
 )
 
 // Tab is one page of the app.
@@ -372,9 +372,10 @@ func (m *Model) AutoRefresh() (bool, time.Duration) {
 	return m.autoRefresh, m.refreshInterval
 }
 
-// SetAutoRefresh turns periodic collection on or off. It is off by default
-// and stays a choice: a system tool that scans every second whether or not
-// anyone is watching is the load it exists to find.
+// SetAutoRefresh turns periodic collection on or off. It starts from the
+// settings file, on by default, and stays a choice: a system tool that
+// scans every second whether or not anyone is watching is the load it
+// exists to find.
 func (m *Model) SetAutoRefresh(on bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

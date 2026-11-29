@@ -3,7 +3,7 @@ package ports
 import (
 	"context"
 
-	"syskit/internal/domain"
+	"github.com/openovax/syskit/internal/domain"
 )
 
 type NetworkProvider interface {

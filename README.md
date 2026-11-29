@@ -1,5 +1,12 @@
 # SysKit
 
+[English](README.md) | [简体中文](README.zh-CN.md)
+
+[![CI](https://github.com/openovax/syskit/actions/workflows/ci.yml/badge.svg)](https://github.com/openovax/syskit/actions/workflows/ci.yml)
+[![Go](https://img.shields.io/badge/Go-1.27.3-00ADD8?logo=go&logoColor=white)](go.mod)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+[![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)](#platform-support)
+
 One engine, two interfaces, three desktop platforms.
 
 SysKit inspects a running machine: which processes exist, who holds a port
@@ -7,48 +14,74 @@ open, which connections exist, which files and handles a process has open,
 and what may be read without extra privileges. A Go core, a CLI, and a
 native desktop window share one set of services.
 
-```
-                 Desktop (MyGo native UI)
-                          │
-                          ▼
-                  Service layer (Go)
-                          │
-                    Ports (interfaces)
-                          │
-                 Platform adapters
-          Windows / Linux / macOS
-                          ▲
-                          │
-                     CLI (Cobra)
-```
+![SysKit overview](docs/images/en/overview.png)
 
-The desktop and the CLI never reach past the services to a platform
-adapter, and a platform adapter never knows that a UI exists.
+<sub>Screenshots are rendered by the test suite from fixture data, not
+taken from a live session.</sub>
+
+## Contents
+
+- [What it does](#what-it-does-and-what-it-does-not)
+- [Screenshots](#screenshots)
+- [Install](#install)
+- [Command line](#command-line)
+- [Output formats](#output-formats)
+- [Exit codes](#exit-codes)
+- [Desktop app](#desktop-app)
+- [Configuration](#configuration)
+- [Architecture](#architecture)
+- [Platform support](#platform-support)
+- [Safety and limits](#safety-and-limits)
+- [Development](#development)
+- [Contributing and security](#contributing-and-security)
+- [License](#license)
 
 ## What it does, and what it does not
 
 Read-only by default. Every command the CLI ships lists, filters and
 exports; it does not kill processes, close handles, unlock files or
 elevate itself. The desktop window can end a process the current user
-owns, after a confirmation — see Desktop app. A system tool that changes
-state before it can explain it is harder to trust than one that only
-reports.
+owns, after a confirmation — see [Desktop app](#desktop-app). A system tool
+that changes state before it can explain it is harder to trust than one
+that only reports.
 
-`syskit doctor` probes what this build may do here, with the evidence, so
-that "no such process" and "not allowed to see it" are told apart.
+`syskit doctor` probes what this build may do on this machine, with the
+evidence, so that "no such process" and "not allowed to see it" are told
+apart.
 
-## Install and run
+## Screenshots
 
-Requires Go 1.27 or newer.
+| Overview | Processes |
+| --- | --- |
+| ![Overview](docs/images/en/overview.png) | ![Processes](docs/images/en/processes.png) |
+| **Ports** | **Network** |
+| ![Ports](docs/images/en/ports.png) | ![Network](docs/images/en/network.png) |
+
+## Install
+
+### CLI with `go install`
+
+Requires Go 1.27.3 or newer.
 
 ```sh
-git clone <repository> syskit
+go install github.com/openovax/syskit/cmd/syskit@latest
+```
+
+### From source
+
+```sh
+git clone https://github.com/openovax/syskit.git
 cd syskit
 make build          # bin/syskit
 make gui            # bin/syskit-gui
+make run-gui        # build and open the window
 ```
 
-The window and the CLI are separate binaries over the same code.
+The window and the CLI are separate binaries over the same code. The
+desktop app is packaged with `make package` (see
+[Build and package](#build-and-package)); release archives will be
+published under
+[Releases](https://github.com/openovax/syskit/releases) when tagged.
 
 ## Command line
 
@@ -103,6 +136,8 @@ answer from a partial one:
 }
 ```
 
+`warnings` appears only when `complete` is `false`.
+
 ### Exit codes
 
 | Code | Meaning |
@@ -121,12 +156,15 @@ answer from a partial one:
 Processes, Ports, Network, Files, Settings. The Files page answers both
 questions about what a process holds: its open files and its handles.
 
-- **Refresh is a choice, not a habit.** Nothing is scanned until you ask,
-  and auto-refresh (2 s by default) is off until you turn it on in the
-  sidebar. A tool that measures the machine must not become the load it is
-  measuring.
-- **Search filters, it does not collect.** Typing narrows what is already
-  held; the count in the header says how much that is and when it arrived.
+- **Refresh follows a clock you own.** Live refresh is on by default every
+  2 s, and pauses whenever the window is hidden or in the background; turn
+  it off in Settings when you want a still picture. A tool that measures
+  the machine must not become the load it is measuring.
+- **Search filters what is held, and widens the next scan.** Typing narrows
+  the rows already collected and starts nothing by itself; while text is in
+  the box, the next refresh collects the whole process list, because a
+  search reads command lines the table's periodic scan leaves out. The
+  count in the header says how much is on screen and when it arrived.
 - **A failure is visible.** A page shows `Failed: permission denied`
   rather than an empty table, and keeps the rows it had while a refresh
   runs.
@@ -135,9 +173,10 @@ questions about what a process holds: its open files and its handles.
   this tool exists to avoid doing unasked.
 - **Export CSV** writes the rows the search left, which is what is on
   screen.
-- **The port page groups.** Switch between grouping by application — one
-  row per program, its helpers folded in — and by process tree, which shows
-  who started the listener. Folders start open, so the ports are visible.
+- **The port page is one tree.** A program, the processes it runs, and the
+  ports each holds, so a helper's socket is not hidden and the program's
+  name is not repeated on every row. Groups start folded: the page opens on
+  the applications that hold ports, and you open the one you want to read.
 - **Ending a process** is a confirmation, never a click: the dialog names
   the process, its PID and its command line, and warns that unsaved work
   may be lost. SysKit asks politely first (SIGTERM) and offers the forced
@@ -150,6 +189,8 @@ questions about what a process holds: its open files and its handles.
   `--pid 1234`. An unknown page is an error listing the real ones, not a
   silent fallback.
 
+## Configuration
+
 Settings live in the user's configuration directory:
 
 - macOS: `~/Library/Application Support/syskit/config.yaml`
@@ -157,10 +198,11 @@ Settings live in the user's configuration directory:
 - Windows: `%AppData%\syskit\config.yaml`
 
 ```yaml
-auto_refresh: false
+auto_refresh: true
 refresh_interval: 2s
 tab: overview
 theme: system
+language: zh-Hans
 window:
   width: 1180
   height: 760
@@ -171,22 +213,27 @@ because a typo that silently does nothing is worse than a message. A
 missing file means the defaults, and a broken one is reported rather than
 overwritten.
 
-## Build and package
+## Architecture
 
-```sh
-make test           # the whole suite
-make test-race      # with the race detector
-make check          # vet and tests
-
-make build-all      # the CLI for six platform/architecture pairs
-make package PLATFORMS=darwin/universal,windows/amd64
+```
+                 Desktop (MyGo native UI)
+                          │
+                          ▼
+                  Service layer (Go)
+                          │
+                    Ports (interfaces)
+                          │
+                 Platform adapters
+          Windows / Linux / macOS
+                          ▲
+                          │
+                     CLI (Cobra)
 ```
 
-`make package` runs MyGo's own packaging: an app bundle and disk image on
-macOS, an executable and installer on Windows, an executable with a desktop
-entry and archives on Linux. Each package also carries the CLI.
+The desktop and the CLI never reach past the services to a platform
+adapter, and a platform adapter never knows that a UI exists.
 
-## Layout
+### Layout
 
 ```
 cmd/syskit/            CLI entrypoint
@@ -207,7 +254,7 @@ the platforms disagree about nearly everything else. `ports` is the seam
 where a platform is chosen at build time by build constraints, so no
 business code asks which operating system it runs on.
 
-## Platform notes
+## Platform support
 
 | Capability | Linux | macOS | Windows |
 | --- | --- | --- | --- |
@@ -220,18 +267,31 @@ A whole-machine scan meets processes it may not read: macOS protects its
 own, and another user's are off limits on Linux. That is normal and is
 reported as a count per cause, not as one line per process.
 
-File lock state is always `unknown`: this version enumerates open files, it
-does not negotiate locks. Reporting "unlocked" for "not checked" would be a
-lie a person could act on.
-
-## Boundaries
+## Safety and limits
 
 SysKit ends only processes the current user owns, and it never elevates
 itself to end someone else's: "not yours" is reported, not escalated. It
 does not close handles, unlock files, or force-delete anything. File lock
-state is always `unknown`, because this version enumerates open files
-rather than negotiating locks — reporting "unlocked" for "not checked"
-would be a lie a person could act on.
+state is always `unknown`: this version enumerates open files rather than
+negotiating locks, and reporting "unlocked" for "not checked" would be a
+lie a person could act on.
+
+## Build and package
+
+```sh
+make test           # the whole suite
+make test-race      # with the race detector
+make check          # vet and tests
+
+make build-all      # the CLI for six platform/architecture pairs
+make package PLATFORMS=darwin/universal,windows/amd64
+```
+
+`make package` runs MyGo's own packaging: an app bundle and disk image on
+macOS, an executable and installer on Windows, an executable with a desktop
+entry and archives on Linux. Each package also carries the CLI. The
+version comes from `cmd/syskit-gui/mygo.json`, so a release bumps it there
+and tags `vX.Y.Z`.
 
 ## Development
 
@@ -249,4 +309,22 @@ To see the pages without a display:
 
 ```sh
 SYSKIT_SCREENSHOTS=/tmp/shots go test ./internal/desktopui -run Screenshots
+SYSKIT_SCREENSHOTS=/tmp/shots SYSKIT_SCREENSHOTS_LANG=zh-Hans \
+  go test ./internal/desktopui -run Screenshots
 ```
+
+## Contributing and security
+
+Contributions are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md) for the
+build, test and pull-request rules, and [SECURITY.md](SECURITY.md) for how
+to report a vulnerability.
+
+## License
+
+Apache License 2.0 — see [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+## Acknowledgments
+
+- [MyGo](https://github.com/egoist/mygo) draws the desktop window.
+- [gopsutil](https://github.com/shirou/gopsutil) reads processes, ports and
+  resources on every platform.

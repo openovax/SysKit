@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"syskit/internal/desktop"
+	"github.com/openovax/syskit/internal/desktop"
 )
 
 // The pages are clicked at random in use, so the same is done here: every

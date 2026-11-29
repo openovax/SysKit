@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"syskit/internal/config"
-	"syskit/internal/desktop"
-	"syskit/internal/i18n"
+	"github.com/openovax/syskit/internal/config"
+	"github.com/openovax/syskit/internal/desktop"
+	"github.com/openovax/syskit/internal/i18n"
 )
 
 // The settings page and the language switch, which are the parts a person

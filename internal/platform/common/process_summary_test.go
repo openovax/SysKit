@@ -7,7 +7,7 @@ import (
 
 	gprocess "github.com/shirou/gopsutil/v4/process"
 
-	"syskit/internal/domain"
+	"github.com/openovax/syskit/internal/domain"
 )
 
 // TestSummaryLeavesTheDetailFieldsToTheFullList pins the split: a summary

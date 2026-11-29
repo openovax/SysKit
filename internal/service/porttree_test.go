@@ -3,7 +3,7 @@ package service
 import (
 	"testing"
 
-	"syskit/internal/domain"
+	"github.com/openovax/syskit/internal/domain"
 )
 
 // The port tree answers "what is this program using, and which of its

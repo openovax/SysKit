@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"syskit/internal/app"
-	"syskit/internal/domain"
-	"syskit/internal/ports"
+	"github.com/openovax/syskit/internal/app"
+	"github.com/openovax/syskit/internal/domain"
+	"github.com/openovax/syskit/internal/ports"
 )
 
 // fakeSystem is a platform adapter under the test's control: it can block,

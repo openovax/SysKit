@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"testing"
 
-	"syskit/internal/domain"
+	"github.com/openovax/syskit/internal/domain"
 )
 
 func TestExitCodeUsesCLIClassification(t *testing.T) {

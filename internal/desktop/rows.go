@@ -4,8 +4,8 @@ import (
 	"slices"
 	"strconv"
 
-	"syskit/internal/domain"
-	"syskit/internal/service"
+	"github.com/openovax/syskit/internal/domain"
+	"github.com/openovax/syskit/internal/service"
 )
 
 // A row pairs a collected item with two names: Identity, which is what the

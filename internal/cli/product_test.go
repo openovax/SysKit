@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"syskit/internal/domain"
+	"github.com/openovax/syskit/internal/domain"
 )
 
 // The M5 commands: CSV output, the summaries, the environment check and

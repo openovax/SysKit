@@ -8,8 +8,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"syskit/internal/config"
-	"syskit/internal/i18n"
+	"github.com/openovax/syskit/internal/config"
+	"github.com/openovax/syskit/internal/i18n"
 )
 
 // The settings page: the appearance, the language, how often anything is

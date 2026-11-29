@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	"syskit/internal/domain"
+	"github.com/openovax/syskit/internal/domain"
 )
 
 func resourceSource() string {

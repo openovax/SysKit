@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"syskit/internal/domain"
-	"syskit/internal/ports"
+	"github.com/openovax/syskit/internal/domain"
+	"github.com/openovax/syskit/internal/ports"
 )
 
 // OverviewService summarizes the machine in one pass. It lists processes

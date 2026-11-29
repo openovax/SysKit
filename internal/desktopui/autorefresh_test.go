@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"syskit/internal/desktop"
+	"github.com/openovax/syskit/internal/desktop"
 )
 
 // Live refresh has to actually collect. A switch that turns on and then

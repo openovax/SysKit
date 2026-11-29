@@ -8,7 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"syskit/internal/app"
+	"github.com/openovax/syskit/internal/app"
 )
 
 type Options struct {

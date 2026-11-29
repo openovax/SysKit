@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"syskit/internal/desktop"
-	"syskit/internal/domain"
+	"github.com/openovax/syskit/internal/desktop"
+	"github.com/openovax/syskit/internal/domain"
 )
 
 // The reports from using the window: a dialog drawn below the page, a

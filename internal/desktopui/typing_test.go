@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"syskit/internal/desktop"
-	"syskit/internal/domain"
+	"github.com/openovax/syskit/internal/desktop"
+	"github.com/openovax/syskit/internal/domain"
 )
 
 // Typing, which no test had driven: every search test set the model directly,

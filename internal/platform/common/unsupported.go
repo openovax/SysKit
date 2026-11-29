@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"syskit/internal/domain"
+	"github.com/openovax/syskit/internal/domain"
 )
 
 type UnsupportedFiles struct{}

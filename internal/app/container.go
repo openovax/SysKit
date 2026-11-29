@@ -1,9 +1,9 @@
 package app
 
 import (
-	"syskit/internal/platform"
-	"syskit/internal/ports"
-	"syskit/internal/service"
+	"github.com/openovax/syskit/internal/platform"
+	"github.com/openovax/syskit/internal/ports"
+	"github.com/openovax/syskit/internal/service"
 )
 
 // Container holds the services both interfaces share. CLI and desktop

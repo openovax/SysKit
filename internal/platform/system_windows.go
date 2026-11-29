@@ -3,9 +3,9 @@
 package platform
 
 import (
-	"syskit/internal/platform/common"
-	"syskit/internal/platform/windows"
-	"syskit/internal/ports"
+	"github.com/openovax/syskit/internal/platform/common"
+	"github.com/openovax/syskit/internal/platform/windows"
+	"github.com/openovax/syskit/internal/ports"
 )
 
 func newSystem() ports.System {

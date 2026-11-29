@@ -15,7 +15,7 @@ import (
 	"time"
 	"unsafe"
 
-	"syskit/internal/domain"
+	"github.com/openovax/syskit/internal/domain"
 )
 
 func TestProcFDInfoLayout(t *testing.T) {

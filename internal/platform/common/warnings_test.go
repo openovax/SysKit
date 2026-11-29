@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"syskit/internal/domain"
+	"github.com/openovax/syskit/internal/domain"
 )
 
 func TestSummarizeReadErrorsIsSilentWithoutErrors(t *testing.T) {

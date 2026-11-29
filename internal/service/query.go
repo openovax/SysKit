@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"strings"
 
-	"syskit/internal/domain"
+	"github.com/openovax/syskit/internal/domain"
 )
 
 // Query is a search box's text, parsed once so that matching a thousand

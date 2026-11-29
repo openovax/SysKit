@@ -3,10 +3,10 @@ package main
 import (
 	"testing"
 
-	"syskit/internal/config"
-	"syskit/internal/desktop"
-	"syskit/internal/desktopui"
-	"syskit/internal/i18n"
+	"github.com/openovax/syskit/internal/config"
+	"github.com/openovax/syskit/internal/desktop"
+	"github.com/openovax/syskit/internal/desktopui"
+	"github.com/openovax/syskit/internal/i18n"
 )
 
 // trayLabels is the tray menu's labels, separators left out, as a person

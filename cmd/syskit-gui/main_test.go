@@ -7,7 +7,7 @@ import (
 	"io"
 	"testing"
 
-	"syskit/internal/desktopui"
+	"github.com/openovax/syskit/internal/desktopui"
 )
 
 func TestLaunchExitCodeTreatsHelpAsSuccess(t *testing.T) {

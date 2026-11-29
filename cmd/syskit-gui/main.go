@@ -14,10 +14,10 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"syskit/internal/app"
-	"syskit/internal/config"
-	"syskit/internal/desktop"
-	"syskit/internal/desktopui"
+	"github.com/openovax/syskit/internal/app"
+	"github.com/openovax/syskit/internal/config"
+	"github.com/openovax/syskit/internal/desktop"
+	"github.com/openovax/syskit/internal/desktopui"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".

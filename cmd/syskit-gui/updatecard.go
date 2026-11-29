@@ -4,7 +4,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"syskit/internal/desktopui"
+	"github.com/openovax/syskit/internal/desktopui"
 )
 
 // updateCardWindow is the tray's update card: a panel in the middle of the

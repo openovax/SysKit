@@ -1,0 +1,305 @@
+# SysKit
+
+[English](README.md) | [简体中文](README.zh-CN.md)
+
+[![CI](https://github.com/openovax/syskit/actions/workflows/ci.yml/badge.svg)](https://github.com/openovax/syskit/actions/workflows/ci.yml)
+[![Go](https://img.shields.io/badge/Go-1.27.3-00ADD8?logo=go&logoColor=white)](go.mod)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+[![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)](#平台支持)
+
+一套引擎，两个界面，三个桌面平台。
+
+SysKit 用于查看一台正在运行的机器：有哪些进程、哪个进程占着某个端口、
+当前有哪些连接、某个进程打开了哪些文件和句柄，以及在不额外提权的前提下
+能看到什么。Go 内核、命令行和一个原生桌面窗口共享同一套服务。
+
+![SysKit 概览](docs/images/zh/overview.png)
+
+<sub>截图由测试套件用固定数据渲染，并非真实运行时的抓屏。</sub>
+
+## 目录
+
+- [它做什么，不做什么](#它做什么不做什么)
+- [截图](#截图)
+- [安装](#安装)
+- [命令行](#命令行)
+- [输出格式](#输出格式)
+- [退出码](#退出码)
+- [桌面应用](#桌面应用)
+- [配置](#配置)
+- [架构](#架构)
+- [平台支持](#平台支持)
+- [安全与限制](#安全与限制)
+- [开发](#开发)
+- [参与贡献与安全](#参与贡献与安全)
+- [许可证](#许可证)
+
+## 它做什么，不做什么
+
+默认只读。CLI 提供的每条命令都只做列举、过滤和导出，不会结束进程、
+关闭句柄、解锁文件，也不会自我提权。桌面窗口可以结束当前用户自己拥有的
+进程，且必须先确认——见[桌面应用](#桌面应用)。一个系统工具如果在能解释
+后果之前就改变状态，就比只做汇报的工具更难让人信任。
+
+`syskit doctor` 会探测这个构建在这台机器上能做到什么，并给出依据，这样
+"没有这个进程"和"没有权限看到它"就能区分开。
+
+## 截图
+
+| 概览 | 进程 |
+| --- | --- |
+| ![概览](docs/images/zh/overview.png) | ![进程](docs/images/zh/processes.png) |
+| **端口** | **网络** |
+| ![端口](docs/images/zh/ports.png) | ![网络](docs/images/zh/network.png) |
+
+## 安装
+
+### 用 `go install` 安装命令行
+
+需要 Go 1.27.3 或更新版本。
+
+```sh
+go install github.com/openovax/syskit/cmd/syskit@latest
+```
+
+### 从源码构建
+
+```sh
+git clone https://github.com/openovax/syskit.git
+cd syskit
+make build          # bin/syskit
+make gui            # bin/syskit-gui
+make run-gui        # 构建并打开窗口
+```
+
+窗口和命令行是同一份代码上的两个独立程序。桌面应用用 `make package`
+打包（见[构建与打包](#构建与打包)）；打好标签后，发布包会出现在
+[Releases](https://github.com/openovax/syskit/releases)。
+
+## 命令行
+
+```sh
+syskit version                      # 这个构建是什么
+syskit overview                     # 一页看完：计数、端口、进程和程序排行
+syskit doctor                       # 当前权限允许做什么
+
+syskit process list                 # 所有进程
+syskit process list --csv           # 给表格软件用
+syskit process list --name node     # 按名称、用户、可执行文件、命令行或 PID 过滤
+syskit process search "3000"        # 给终端用的搜索框
+syskit process info 1234            # 单个进程的全部字段
+
+syskit port                         # 所有打开的端口及其占用者
+syskit port 8080                    # 谁占着 8080 端口
+syskit port list --protocol tcp --port 8080
+syskit port list --search udp       # 在已采集的数据上过滤
+
+syskit network connections          # 有对端的连接（监听端口在 port 里）
+
+syskit file owners ./config.yaml    # 哪些进程打开着这个路径
+syskit file list 1234               # 某个进程打开了哪些文件
+
+syskit handle list 1234             # 某个进程的文件描述符和句柄
+```
+
+### 输出格式
+
+每条列表命令都会打印给人看的表格，或用 JSON、CSV 给脚本用：
+
+```sh
+syskit process list --json
+syskit port list --csv > ports.csv
+syskit file owners ./config.yaml --json
+```
+
+CSV 的列只在 `internal/export` 中定义一次，桌面端的"导出"按钮写的是同一组
+列：两边导出的文件打开方式完全一样。
+
+JSON 会保留采集的来源信息，脚本因此能区分完整结果和部分结果：
+
+```json
+{
+  "data": [ ... ],
+  "collected_at": "2026-11-28T05:04:09Z",
+  "source": "gopsutil/process",
+  "complete": false,
+  "warnings": ["partial result: process scan: 255× invalid argument"]
+}
+```
+
+`warnings` 只在 `complete` 为 `false` 时出现。
+
+### 退出码
+
+| 退出码 | 含义 |
+| --- | --- |
+| 0 | 成功 |
+| 1 | 用法错误或其他错误 |
+| 2 | 权限不足 |
+| 3 | 当前平台不支持 |
+| 4 | 超时或已取消 |
+| 5 | 未找到（进程不存在，或端口没有监听者） |
+| 6 | 采集失败 |
+
+## 桌面应用
+
+`make run-gui`，或直接运行 `bin/syskit-gui`。侧边栏有六个页面：概览、
+进程、端口、网络、文件、设置。文件页回答关于"进程握着什么"的两个问题：
+打开的文件和句柄。
+
+- **刷新节奏由你决定。** 实时刷新默认开启，每 2 秒一次；窗口隐藏或退到
+  后台时会自动暂停；想要静止画面就在设置里关掉。一个用来测量机器的工具，
+  不能自己变成它所测量的那部分负载。
+- **搜索只过滤已有数据，并让下一次扫描变宽。** 输入本身不会启动采集，
+  只会缩小已采集的行；搜索框里有文字时，下一次刷新会采集完整的进程列表，
+  因为搜索要读命令行，而表格的周期扫描并不读它。标题里的计数说明屏幕上
+  有多少条、是什么时候到达的。
+- **失败看得见。** 页面会显示 `失败：权限不足` 而不是一张空表，并且在刷新
+  过程中保留原有的行。
+- **文件页先问再做**，无论查看进程打开的文件还是句柄。一次性扫描整台机器
+  的所有打开文件，正是这个工具存在的意义——避免不打招呼就这么干。
+- **导出 CSV** 写的是搜索剩下的行，也就是屏幕上看到的内容。
+- **端口页是一棵树。** 程序、它运行的进程、以及每个进程占用的端口，
+  这样辅助进程的 socket 不会被藏起来，程序名也不会在每行重复。分组
+  默认收起：页面先展示持有端口的应用，想看哪个再展开。
+- **结束进程**要经过确认，而不是一次点击：对话框会写明进程名、PID 和
+  命令行，并提示未保存的工作可能丢失。SysKit 先礼后兵（SIGTERM），只有
+  失败之后才把强制信号作为另一个独立决定提供出来。
+- **设置**包括外观（跟随系统、浅色、深色）、语言（English、中文）、
+  自动刷新周期，以及构建的版本与平台。修改立即生效并被记住。
+- **窗口在你指定的地方打开。** 启动器可以指明页面，或直接提问：
+  `SysKit --page ports`、`--file /var/log/system.log`、`--pid 1234`。
+  未知页面会报错并列出真实存在的页面，而不是悄悄回退。
+
+## 配置
+
+设置保存在用户的配置目录：
+
+- macOS：`~/Library/Application Support/syskit/config.yaml`
+- Linux：`~/.config/syskit/config.yaml`
+- Windows：`%AppData%\syskit\config.yaml`
+
+```yaml
+auto_refresh: true
+refresh_interval: 2s
+tab: overview
+theme: system
+language: zh-Hans
+window:
+  width: 1180
+  height: 760
+```
+
+文件按严格模式解析：出现未知键就是一个指明该键的错误——悄悄失效的拼写
+错误比一条报错更糟。文件不存在时使用默认值；文件损坏时报错，而不是被
+覆盖。
+
+## 架构
+
+```
+                 Desktop (MyGo native UI)
+                          │
+                          ▼
+                  Service layer (Go)
+                          │
+                    Ports (interfaces)
+                          │
+                 Platform adapters
+          Windows / Linux / macOS
+                          ▲
+                          │
+                     CLI (Cobra)
+```
+
+桌面端和命令行都不会越过服务层去直接调用平台适配器，平台适配器也不知道
+UI 的存在。
+
+### 目录结构
+
+```
+cmd/syskit/            CLI 入口
+cmd/syskit-gui/        桌面端入口
+internal/domain/       所有平台共享的数据模型
+internal/ports/        平台必须满足的接口
+internal/platform/     平台适配器，每个系统一个目录
+internal/service/      业务逻辑，由各类 provider 组合而成
+internal/cli/          命令、渲染、退出码
+internal/desktop/      窗口的状态与控制器，不包含任何 UI 类型
+internal/desktopui/    MyGo 视图，是状态的函数
+internal/export/       CSV 列定义，两个界面共享
+internal/config/       设置文件
+```
+
+有两条边界最关键。`domain` 为三个系统保存同一个模型，因为平台之间几乎
+在别的一切上都不一致。`ports` 是接缝：平台在编译期由构建约束选定，
+业务代码永远不会去问自己运行在哪个操作系统上。
+
+## 平台支持
+
+| 能力 | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| 进程 | gopsutil / procfs | gopsutil / libproc | gopsutil / WinAPI |
+| 端口与连接 | gopsutil / procfs | gopsutil / sysctl | gopsutil / IP Helper |
+| 文件占用 | `/proc/PID/fd` | libproc | 句柄表 |
+| 句柄 | 文件描述符 | 文件描述符 | 系统句柄 |
+
+全机扫描总会遇到读不到的进程：macOS 保护自己的进程，Linux 上其他用户的
+进程则不可读。这是正常现象，会按原因分别计数汇报，而不是每个进程打一行
+日志。
+
+## 安全与限制
+
+SysKit 只结束当前用户自己拥有的进程，绝不会为了结束别人的进程而提权：
+"不是你的"会被如实汇报，而不是升级处理。它不关闭句柄、不解锁文件、不
+强制删除任何东西。文件锁状态始终为 `unknown`：这个版本只枚举打开的文件，
+不判定锁，把"没检查"报成"未加锁"，是一句会被人当真并据此行动的谎话。
+
+## 构建与打包
+
+```sh
+make test           # 完整测试
+make test-race      # 开启竞态检测
+make check          # vet 与测试
+
+make build-all      # 为六个平台/架构组合构建 CLI
+make package PLATFORMS=darwin/universal,windows/amd64
+```
+
+`make package` 使用 MyGo 自带的打包：macOS 上生成 app bundle 和磁盘映像，
+Windows 上生成可执行文件和安装器，Linux 上生成可执行文件、桌面入口和
+压缩包。每个发布包同时附带 CLI。版本号来自
+`cmd/syskit-gui/mygo.json`，发布时在那里改版本并打上 `vX.Y.Z` 标签。
+
+## 开发
+
+```sh
+make tidy && make fmt && make check
+```
+
+测试覆盖状态机、控制器的取消与单飞规则、设置文件、CSV 写出，以及 CLI 的
+输出契约。桌面视图用 MyGo 的 tester 无头测试：它构建真实帧、点击标签并
+读回文本，所以一个关于屏幕上内容的测试，就是一个关于人真正会看到什么的
+测试。
+
+没有显示器时也可以看各页面：
+
+```sh
+SYSKIT_SCREENSHOTS=/tmp/shots go test ./internal/desktopui -run Screenshots
+SYSKIT_SCREENSHOTS=/tmp/shots SYSKIT_SCREENSHOTS_LANG=zh-Hans \
+  go test ./internal/desktopui -run Screenshots
+```
+
+## 参与贡献与安全
+
+欢迎贡献；构建、测试和提交 PR 的规则见 [CONTRIBUTING.md](CONTRIBUTING.md)，
+漏洞报告方式见 [SECURITY.md](SECURITY.md)。
+
+## 许可证
+
+Apache License 2.0——见 [LICENSE](LICENSE) 与 [NOTICE](NOTICE)。
+
+## 致谢
+
+- [MyGo](https://github.com/egoist/mygo) 负责绘制桌面窗口。
+- [gopsutil](https://github.com/shirou/gopsutil) 在每个平台上读取进程、
+  端口和资源。

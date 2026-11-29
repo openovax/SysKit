@@ -10,9 +10,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"syskit/internal/desktop"
-	"syskit/internal/domain"
-	"syskit/internal/i18n"
+	"github.com/openovax/syskit/internal/desktop"
+	"github.com/openovax/syskit/internal/domain"
+	"github.com/openovax/syskit/internal/i18n"
 )
 
 // The results the pages are rendered with.

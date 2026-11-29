@@ -7,7 +7,7 @@ import (
 	"os"
 	"syscall"
 
-	"syskit/internal/domain"
+	"github.com/openovax/syskit/internal/domain"
 )
 
 // signalProcess sends the signal a termination kind asks for. A polite

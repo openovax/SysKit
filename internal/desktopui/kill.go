@@ -8,9 +8,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"syskit/internal/app"
-	"syskit/internal/desktop"
-	"syskit/internal/domain"
+	"github.com/openovax/syskit/internal/app"
+	"github.com/openovax/syskit/internal/desktop"
+	"github.com/openovax/syskit/internal/domain"
 )
 
 // Terminating a process, from the window.

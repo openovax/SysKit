@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"syskit/internal/desktop"
-	"syskit/internal/domain"
+	"github.com/openovax/syskit/internal/desktop"
+	"github.com/openovax/syskit/internal/domain"
 )
 
 // The overview's disk and network cards rank applications, and the copy

@@ -6,7 +6,7 @@ import (
 	"os"
 	"os/signal"
 
-	"syskit/internal/cli"
+	"github.com/openovax/syskit/internal/cli"
 )
 
 var version = "dev"

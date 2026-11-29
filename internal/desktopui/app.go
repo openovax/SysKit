@@ -16,9 +16,9 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"syskit/internal/config"
-	"syskit/internal/desktop"
-	"syskit/internal/i18n"
+	"github.com/openovax/syskit/internal/config"
+	"github.com/openovax/syskit/internal/desktop"
+	"github.com/openovax/syskit/internal/i18n"
 )
 
 // App is one window's view over one model.

@@ -6,8 +6,8 @@ import (
 	"os"
 	"testing"
 
-	"syskit/internal/domain"
-	"syskit/internal/platform/common"
+	"github.com/openovax/syskit/internal/domain"
+	"github.com/openovax/syskit/internal/platform/common"
 )
 
 func TestNewSystemAssemblesAllCapabilities(t *testing.T) {

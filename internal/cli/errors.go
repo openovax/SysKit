@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"syskit/internal/domain"
+	"github.com/openovax/syskit/internal/domain"
 )
 
 // errNoListener reports a port query that nothing is bound to. It is a

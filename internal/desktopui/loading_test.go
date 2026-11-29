@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"syskit/internal/desktop"
+	"github.com/openovax/syskit/internal/desktop"
 )
 
 // A page that has never collected shows what to do, or the shape of what is

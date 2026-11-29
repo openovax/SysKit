@@ -6,7 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"syskit/internal/desktop"
+	"github.com/openovax/syskit/internal/desktop"
 )
 
 // The update check against a real server, so that the parsing, the size

@@ -1,6 +1,6 @@
 package desktop
 
-import "syskit/internal/domain"
+import "github.com/openovax/syskit/internal/domain"
 
 // Kind is one thing the app collects. Each kind collects on its own: asking
 // for ports never waits for processes, and a failure of one is not a

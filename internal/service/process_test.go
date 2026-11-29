@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"syskit/internal/domain"
-	"syskit/internal/ports"
+	"github.com/openovax/syskit/internal/domain"
+	"github.com/openovax/syskit/internal/ports"
 )
 
 type fakeProcessProvider struct {

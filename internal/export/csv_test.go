@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"testing"
 
-	"syskit/internal/domain"
+	"github.com/openovax/syskit/internal/domain"
 )
 
 type row struct {

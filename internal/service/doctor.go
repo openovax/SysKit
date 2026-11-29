@@ -8,8 +8,8 @@ import (
 	"runtime"
 	"time"
 
-	"syskit/internal/domain"
-	"syskit/internal/ports"
+	"github.com/openovax/syskit/internal/domain"
+	"github.com/openovax/syskit/internal/ports"
 )
 
 // DoctorService probes what this build may do on this machine. Every probe

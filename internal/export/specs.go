@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"time"
 
-	"syskit/internal/domain"
+	"github.com/openovax/syskit/internal/domain"
 )
 
 // The resource specs. One definition serves the CLI's --csv and the

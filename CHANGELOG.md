@@ -1,0 +1,46 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-11-29
+
+The first release: one Go engine, a CLI and a native desktop window over
+the same services.
+
+### Added
+
+- CLI: `overview`, `process` (list, search, info), `port`, `network
+  connections`, `file owners`, `file list`, `handle list`, `doctor` and
+  `version`.
+- Machine-readable output: `--json` with the collection's provenance
+  (`collected_at`, `source`, `complete`, `warnings`) and `--csv` with one
+  shared set of column definitions.
+- Exit codes that separate usage errors, permission denied, unsupported
+  platforms, timeouts, not found and failed collection.
+- Desktop window on macOS, Linux and Windows with six pages: Overview,
+  Processes, Ports, Network, Files, Settings.
+- Per-application aggregation on the overview for CPU, memory, disk and
+  network, with child processes rolled up.
+- Clock-driven auto-refresh, on by default every 2 s, paused while the
+  window is hidden or in the background.
+- Ports grouped by application or by process tree.
+- On-demand collection on the Files page, an export of what the search
+  left, and ending a process the current user owns after a confirmation
+  that names it.
+- English and Chinese interface; appearance, language and refresh period
+  remembered in a strictly parsed settings file.
+- A tray menu with a non-activating update check card.
+- Platform adapters for process, port, connection, file and handle
+  collection on macOS, Linux and Windows, reporting unreadable processes
+  as counts rather than per-process errors.
+
+### Security
+
+- Read-only CLI; the desktop app ends only processes the current user
+  owns and never elevates.
+- No collected data leaves the machine.

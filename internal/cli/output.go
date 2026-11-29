@@ -9,8 +9,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"syskit/internal/domain"
-	"syskit/internal/export"
+	"github.com/openovax/syskit/internal/domain"
+	"github.com/openovax/syskit/internal/export"
 )
 
 // outputFormat is how a command prints its result. The default is a table

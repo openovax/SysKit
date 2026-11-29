@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"syskit/internal/domain"
+	"github.com/openovax/syskit/internal/domain"
 )
 
 type fakeContainerSystem struct {

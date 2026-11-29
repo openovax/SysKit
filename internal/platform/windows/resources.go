@@ -15,9 +15,9 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"syskit/internal/domain"
-	"syskit/internal/platform/common"
-	"syskit/internal/ports"
+	"github.com/openovax/syskit/internal/domain"
+	"github.com/openovax/syskit/internal/platform/common"
+	"github.com/openovax/syskit/internal/ports"
 )
 
 const (

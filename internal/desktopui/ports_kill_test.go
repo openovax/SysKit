@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"syskit/internal/desktop"
-	"syskit/internal/domain"
+	"github.com/openovax/syskit/internal/desktop"
+	"github.com/openovax/syskit/internal/domain"
 )
 
 // The port tree and the termination flow, which are the two behaviours that

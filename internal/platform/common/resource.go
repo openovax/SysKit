@@ -8,7 +8,7 @@ import (
 	"strings"
 	"syscall"
 
-	"syskit/internal/domain"
+	"github.com/openovax/syskit/internal/domain"
 )
 
 type FileQuery struct {

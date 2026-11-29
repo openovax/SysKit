@@ -3,8 +3,8 @@ package platform
 import (
 	"context"
 
-	"syskit/internal/domain"
-	"syskit/internal/ports"
+	"github.com/openovax/syskit/internal/domain"
+	"github.com/openovax/syskit/internal/ports"
 )
 
 type system struct {

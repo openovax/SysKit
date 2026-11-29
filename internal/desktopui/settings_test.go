@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"syskit/internal/config"
-	"syskit/internal/desktop"
-	"syskit/internal/domain"
-	"syskit/internal/export"
+	"github.com/openovax/syskit/internal/config"
+	"github.com/openovax/syskit/internal/desktop"
+	"github.com/openovax/syskit/internal/domain"
+	"github.com/openovax/syskit/internal/export"
 )
 
 func TestApplySettingsSetsModelAndSaves(t *testing.T) {

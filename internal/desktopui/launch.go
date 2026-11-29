@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"syskit/internal/desktop"
+	"github.com/openovax/syskit/internal/desktop"
 )
 
 // Launch is what the command line asked the window to open on. Every field

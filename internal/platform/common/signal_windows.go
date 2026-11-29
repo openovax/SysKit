@@ -7,7 +7,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"syskit/internal/domain"
+	"github.com/openovax/syskit/internal/domain"
 )
 
 // signalProcess ends a process on Windows.

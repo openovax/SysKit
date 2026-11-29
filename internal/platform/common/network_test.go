@@ -11,7 +11,7 @@ import (
 
 	gnet "github.com/shirou/gopsutil/v4/net"
 
-	"syskit/internal/domain"
+	"github.com/openovax/syskit/internal/domain"
 )
 
 type fakeConnectionSource struct {

@@ -1,0 +1,79 @@
+name: Bug report
+description: SysKit showed the wrong thing, or failed to show what it should
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. For a security issue, do **not** use this
+        form: report it privately as described in
+        [SECURITY.md](https://github.com/openovax/syskit/blob/main/SECURITY.md).
+  - type: checkboxes
+    id: searched
+    attributes:
+      label: Before reporting
+      options:
+        - label: I searched the existing issues for the same problem.
+          required: true
+  - type: input
+    id: version
+    attributes:
+      label: SysKit version
+      description: The output of `syskit version`.
+      placeholder: "0.1.0, go1.27.3, darwin/amd64"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - macOS
+        - Linux
+        - Windows
+    validations:
+      required: true
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Where it happened
+      options:
+        - CLI
+        - Desktop app
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What you did
+      description: The exact command or clicks, in order.
+      placeholder: |
+        1. syskit port list --json
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: >
+        Include the output, the exit code, and any warning. A warning means
+        the scan was partial, which is sometimes the answer.
+      render: shell
+    validations:
+      required: true
+  - type: input
+    id: privileges
+    attributes:
+      label: Privileges
+      description: >
+        Was SysKit run as your normal user, or elevated? Many process
+        fields can only be read as root.
+      placeholder: normal user

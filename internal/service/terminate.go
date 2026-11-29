@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"syskit/internal/domain"
-	"syskit/internal/ports"
+	"github.com/openovax/syskit/internal/domain"
+	"github.com/openovax/syskit/internal/ports"
 )
 
 // Terminator ends processes, under one rule that every platform inherits:

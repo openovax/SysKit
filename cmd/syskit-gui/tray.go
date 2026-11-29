@@ -5,10 +5,10 @@ import (
 
 	"github.com/egoist/mygo"
 
-	"syskit/internal/config"
-	"syskit/internal/desktop"
-	"syskit/internal/desktopui"
-	"syskit/internal/i18n"
+	"github.com/openovax/syskit/internal/config"
+	"github.com/openovax/syskit/internal/desktop"
+	"github.com/openovax/syskit/internal/desktopui"
+	"github.com/openovax/syskit/internal/i18n"
 )
 
 // trayIcon is a black-and-transparent mark, which the system tints.

@@ -10,8 +10,8 @@ import (
 
 	gnet "github.com/shirou/gopsutil/v4/net"
 
-	"syskit/internal/domain"
-	"syskit/internal/ports"
+	"github.com/openovax/syskit/internal/domain"
+	"github.com/openovax/syskit/internal/ports"
 )
 
 type connectionSource interface {

@@ -13,7 +13,7 @@ import (
 
 	gprocess "github.com/shirou/gopsutil/v4/process"
 
-	"syskit/internal/domain"
+	"github.com/openovax/syskit/internal/domain"
 )
 
 // TestDarwinBulkReadMatchesThePerProcessReads checks the bulk scan against

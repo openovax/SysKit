@@ -15,7 +15,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"syskit/internal/domain"
+	"github.com/openovax/syskit/internal/domain"
 )
 
 func TestWindowsResourceHelpers(t *testing.T) {

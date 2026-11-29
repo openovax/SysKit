@@ -3,7 +3,7 @@ package desktopui
 import (
 	"github.com/egoist/mygo"
 
-	"syskit/internal/desktop"
+	"github.com/openovax/syskit/internal/desktop"
 )
 
 // browseForPath asks the system for a path, for the Files page.

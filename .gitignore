@@ -11,5 +11,7 @@
 # Local agent working state.
 /.superpowers/
 
+# Editor and OS files.
 .DS_Store
-.idea
+.idea/
+.vscode/

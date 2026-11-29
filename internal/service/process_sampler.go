@@ -4,7 +4,7 @@ import (
 	"sync"
 	"time"
 
-	"syskit/internal/domain"
+	"github.com/openovax/syskit/internal/domain"
 )
 
 type processKey struct {

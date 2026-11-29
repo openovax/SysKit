@@ -6,7 +6,7 @@ import (
 	"os"
 	"testing"
 
-	"syskit/internal/domain"
+	"github.com/openovax/syskit/internal/domain"
 )
 
 // The tests that matter for termination are the refusals: a kill that

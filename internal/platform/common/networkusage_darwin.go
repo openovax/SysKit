@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"strings"
 
-	"syskit/internal/domain"
-	"syskit/internal/ports"
+	"github.com/openovax/syskit/internal/domain"
+	"github.com/openovax/syskit/internal/ports"
 )
 
 // nettopPath is where macOS keeps the per-process socket accounting tool.

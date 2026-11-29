@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"syskit/internal/domain"
+	"github.com/openovax/syskit/internal/domain"
 )
 
 // PortNode is one row of the port tree.

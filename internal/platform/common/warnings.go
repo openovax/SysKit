@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"syskit/internal/domain"
+	"github.com/openovax/syskit/internal/domain"
 )
 
 // A scan of a whole machine meets processes it may not read: on macOS the

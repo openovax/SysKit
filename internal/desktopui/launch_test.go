@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"syskit/internal/desktop"
+	"github.com/openovax/syskit/internal/desktop"
 )
 
 func TestParseLaunchWithNoFlagsOpensTheSavedState(t *testing.T) {

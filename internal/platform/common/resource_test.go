@@ -9,7 +9,7 @@ import (
 	"syscall"
 	"testing"
 
-	"syskit/internal/domain"
+	"github.com/openovax/syskit/internal/domain"
 )
 
 func TestPrepareFileQueryResolvesSymlinkAndMatchesHardLink(t *testing.T) {

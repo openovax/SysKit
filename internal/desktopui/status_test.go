@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"syskit/internal/desktop"
-	"syskit/internal/domain"
+	"github.com/openovax/syskit/internal/desktop"
+	"github.com/openovax/syskit/internal/domain"
 )
 
 // The header and the empty states are what a person reads before the

@@ -15,8 +15,8 @@ import (
 	"github.com/shirou/gopsutil/v4/mem"
 	gprocess "github.com/shirou/gopsutil/v4/process"
 
-	"syskit/internal/domain"
-	"syskit/internal/ports"
+	"github.com/openovax/syskit/internal/domain"
+	"github.com/openovax/syskit/internal/ports"
 )
 
 const maxProcessWorkers = 8

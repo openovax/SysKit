@@ -17,8 +17,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"syskit/internal/app"
-	"syskit/internal/domain"
+	"github.com/openovax/syskit/internal/app"
+	"github.com/openovax/syskit/internal/domain"
 )
 
 // testFilePath is a file that exists for the life of the test binary:

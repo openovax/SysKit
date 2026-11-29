@@ -5,7 +5,7 @@ package service
 import (
 	"os"
 
-	"syskit/internal/domain"
+	"github.com/openovax/syskit/internal/domain"
 )
 
 // elevated reports false on platforms without a privilege model this

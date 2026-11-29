@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"syskit/internal/app"
-	"syskit/internal/domain"
+	"github.com/openovax/syskit/internal/app"
+	"github.com/openovax/syskit/internal/domain"
 )
 
 // Input errors the app reports to the person typing, not failures of the

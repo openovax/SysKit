@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"syskit/internal/domain"
+	"github.com/openovax/syskit/internal/domain"
 )
 
 func TestUnsupportedCapabilitiesReturnStableError(t *testing.T) {

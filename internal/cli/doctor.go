@@ -8,8 +8,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"syskit/internal/app"
-	"syskit/internal/domain"
+	"github.com/openovax/syskit/internal/app"
+	"github.com/openovax/syskit/internal/domain"
 )
 
 func newDoctorCommand(container *app.Container, options *globalOptions) *cobra.Command {

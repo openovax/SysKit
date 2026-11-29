@@ -1,0 +1,50 @@
+name: Feature request
+description: A question SysKit should answer, or a page it should show
+title: "feature: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        SysKit stays read-only by default: a feature that changes the
+        machine is a change to explain first, not just a command to add.
+  - type: checkboxes
+    id: searched
+    attributes:
+      label: Before requesting
+      options:
+        - label: I searched the existing issues for the same request.
+          required: true
+        - label: I read CONTRIBUTING.md and the boundaries it describes.
+          required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: The question you cannot answer
+      description: >
+        Describe the situation, not the feature: what did you try to find
+        out, and where did SysKit stop?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like
+      description: A command, a column, a page, or a change to one of them.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you do instead today
+      description: Another tool, a script, or a manual step.
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Where it belongs
+      options:
+        - CLI
+        - Desktop app
+        - Both
+    validations:
+      required: true

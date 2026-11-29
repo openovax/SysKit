@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"syskit/internal/domain"
+	"github.com/openovax/syskit/internal/domain"
 )
 
 type fakeNetworkProvider struct {

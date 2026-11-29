@@ -1,4 +1,4 @@
-module syskit
+module github.com/openovax/syskit
 
 go 1.27.3
 

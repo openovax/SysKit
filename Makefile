@@ -49,8 +49,8 @@ build-all:
 	./scripts/build.sh
 
 # package builds the installable desktop app for the platforms asked for,
-# for example: make package PLATFORMS=darwin/universal,windows/amd64
-PLATFORMS ?= darwin/universal
+# for example: make package PLATFORMS=darwin/arm64,darwin/amd64,windows/amd64
+PLATFORMS ?= darwin/arm64,darwin/amd64
 
 package:
 	./scripts/package.sh $(PLATFORMS)

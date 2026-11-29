@@ -73,7 +73,8 @@ make run-gui        # 构建并打开窗口
 ```
 
 窗口和命令行是同一份代码上的两个独立程序。桌面应用用 `make package`
-打包（见[构建与打包](#构建与打包)）；打好标签后，发布包会出现在
+打包（见[构建与打包](#构建与打包)）；打上标签的版本由 **Release** 工作流
+构建，发布包出现在
 [Releases](https://github.com/openovax/syskit/releases)。
 
 ## 命令行
@@ -262,13 +263,16 @@ make test-race      # 开启竞态检测
 make check          # vet 与测试
 
 make build-all      # 为六个平台/架构组合构建 CLI
-make package PLATFORMS=darwin/universal,windows/amd64
+make package PLATFORMS=darwin/arm64,darwin/amd64,windows/amd64
 ```
 
-`make package` 使用 MyGo 自带的打包：macOS 上生成 app bundle 和磁盘映像，
-Windows 上生成可执行文件和安装器，Linux 上生成可执行文件、桌面入口和
-压缩包。每个发布包同时附带 CLI。版本号来自
-`cmd/syskit-gui/mygo.json`，发布时在那里改版本并打上 `vX.Y.Z` 标签。
+`make package` 使用 MyGo 自带的打包：macOS 上为每种芯片生成 app bundle
+和磁盘映像，Windows 上生成可执行文件和安装器，Linux 上生成可执行文件、
+桌面入口和压缩包。每个包目录同时附带 CLI，命名 `syskit-cli`，与 app
+并排。版本号来自 `cmd/syskit-gui/mygo.json`，发布时在那里改版本并打上
+`vX.Y.Z` 标签，然后运行 **Release** 工作流（Actions → Release → Run
+workflow）并填入该标签：它会在 macOS、Windows、Linux 上打包，先建草稿，
+待所有平台齐备后再发布。
 
 ## 开发
 

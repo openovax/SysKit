@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/openovax/syskit/internal/desktop"
 )
@@ -105,19 +106,7 @@ func TestTheUpdateDialogNamesAnUnreachableSource(t *testing.T) {
 	h.app.openUpdates()
 
 	// The check runs on its own goroutine; wait for the dialog's state.
-	deadline := make(chan struct{})
-	go func() {
-		defer close(deadline)
-		for i := 0; i < 200; i++ {
-			h.app.viewMu.Lock()
-			checking := h.app.updates.checking
-			h.app.viewMu.Unlock()
-			if !checking {
-				return
-			}
-		}
-	}()
-	<-deadline
+	waitForUpdateCheck(t, h)
 	h.tester.Frame()
 
 	if h.app.updates.checkErr == nil {
@@ -144,17 +133,28 @@ func TestAnAvailableReleaseIsOffered(t *testing.T) {
 	h.tester.Frame()
 	h.app.openUpdates()
 
-	for i := 0; i < 200; i++ {
-		h.app.viewMu.Lock()
-		checking := h.app.updates.checking
-		h.app.viewMu.Unlock()
-		if !checking {
-			break
-		}
-	}
+	waitForUpdateCheck(t, h)
 	h.tester.Frame()
 
 	if h.app.updates.available != "9.9.9" {
 		t.Errorf("available %q, want the newer version", h.app.updates.available)
 	}
+}
+
+// waitForUpdateCheck waits for the check's goroutine to answer. The loop
+// sleeps, so that a single-CPU machine runs the goroutine: bare reads made
+// the wait end before the answer landed.
+func waitForUpdateCheck(t *testing.T, h *harness) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		h.app.viewMu.Lock()
+		checking := h.app.updates.checking
+		h.app.viewMu.Unlock()
+		if !checking {
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatal("the update check did not finish")
 }

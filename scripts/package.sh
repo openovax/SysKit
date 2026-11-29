@@ -2,7 +2,7 @@
 # package.sh builds the installable desktop app for the platforms asked
 # for, and copies the matching CLI binary beside it.
 #
-#   ./scripts/package.sh darwin/universal,windows/amd64,linux/arm64
+#   ./scripts/package.sh darwin/arm64,darwin/amd64,windows/amd64,linux/arm64
 #
 # The packaging itself is MyGo's: an app bundle and disk image on macOS, an
 # executable and installer on Windows, an executable with a desktop entry
@@ -13,7 +13,7 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 
-platforms="${1:-darwin/universal}"
+platforms="${1:-darwin/arm64,darwin/amd64}"
 appdir="cmd/syskit-gui"
 config="$appdir/mygo.json"
 
@@ -48,12 +48,20 @@ if ! go tool mygo build -platform "$platforms" "./$appdir"; then
 fi
 
 # The CLI travels with the app: one engine, two interfaces, and a person
-# who installs the window usually wants the scriptable half too.
-shopt -s nullglob
-for dir in "$outdir"/*/; do
-	platform="$(basename "$dir")"
-	goos="${platform%%-*}"
-	goarch="${platform##*-}"
+# who installs the window usually wants the scriptable half too. Only the
+# platforms asked for are touched: a build directory left by an earlier
+# run must not gain a CLI it was not asked for.
+IFS=',' read -r -a targets <<< "$platforms"
+for target in "${targets[@]}"; do
+	target="${target// /}"
+	platform="${target//\//-}"
+	dir="$outdir/$platform"
+	if [[ ! -d "$dir" ]]; then
+		echo "package.sh: MyGo wrote no $target under $outdir" >&2
+		exit 1
+	fi
+	goos="${target%%/*}"
+	goarch="${target##*/}"
 
 	built="bin/syskit-${platform}"
 	if [[ "$goarch" == "universal" ]]; then
@@ -70,10 +78,13 @@ for dir in "$outdir"/*/; do
 			go build -ldflags "-s -w -X main.version=$version" -o "$built" ./cmd/syskit
 	fi
 
-	name="syskit"
-	[[ "$goos" == "windows" ]] && name="syskit.exe"
-	cp "$built" "${dir}${name}"
-	echo "  $platform: CLI at ${dir}${name}"
+	# The Linux and Windows apps are themselves named syskit, and a file
+	# called syskit would replace the desktop executable on a
+	# case-insensitive filesystem (Windows; macOS by default).
+	name="syskit-cli"
+	[[ "$goos" == "windows" ]] && name="syskit-cli.exe"
+	cp "$built" "${dir}/${name}"
+	echo "  $platform: CLI at ${dir}/${name}"
 done
 
 echo "done: $outdir/<os>-<arch>/"

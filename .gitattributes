@@ -1,0 +1,4 @@
+# Check out every text file with LF, so that a Windows clone (whose Git
+# defaults to CRLF) is the same tree the other platforms check, and
+# gofmt's output is compared against the same bytes everywhere.
+* text=auto eol=lf

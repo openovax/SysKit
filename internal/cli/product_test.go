@@ -3,6 +3,8 @@ package cli
 import (
 	"encoding/csv"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -43,11 +45,17 @@ func TestCSVAndJSONTogetherAreRefused(t *testing.T) {
 }
 
 func TestCSVIsAvailableForEveryListCommand(t *testing.T) {
+	// The path must exist on every machine that runs the suite; /tmp/x
+	// existed only on the developer's, so the command failed elsewhere.
+	path := filepath.Join(t.TempDir(), "x")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatalf("write: %v", err)
+	}
 	commands := [][]string{
 		{"process", "list"},
 		{"port", "list"},
 		{"network", "connections"},
-		{"file", "owners", "/tmp/x"},
+		{"file", "owners", path},
 		{"file", "list", "10"},
 		{"handle", "list", "10"},
 	}

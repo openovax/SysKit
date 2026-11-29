@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A release workflow that packages macOS, Windows and Linux builds on the
+  tag's own runners, opens a draft release, and publishes it after every
+  platform's assets are attached.
+
+### Changed
+
+- macOS releases ship a disk image per chip, `syskit-<version>-arm64.dmg`
+  and `syskit-<version>-amd64.dmg`, instead of one universal image.
+- A release attaches only the installers, archives and the CLI; PKGBUILD,
+  icons, desktop entries and the other loose build files stay out of it.
+- The CLI beside the desktop app is named `syskit-cli`, so that copying it
+  cannot replace the app executable on a case-insensitive filesystem.
+- Windows checkouts use LF line endings, so the formatting gate compares
+  the same files on every platform.
+
+### Fixed
+
+- The suite no longer needs `/tmp/x`, which existed only on one machine,
+  and its waits now yield to the scheduler: a single-CPU runner completes
+  the update checks and the clock-driven scan test.
+
 ## [0.1.0] - 2026-11-29
 
 The first release: one Go engine, a CLI and a native desktop window over

@@ -1,0 +1,194 @@
+name: Release
+
+# A release is started on purpose, after the tag exists: dispatch this
+# workflow with that tag. A tag-push trigger would run on the tag ref, and
+# Actions caches are scoped to the ref, so that run could only read the
+# tag's empty cache and every release would rebuild every dependency cold.
+#
+#   git tag v0.2.0 && git push origin v0.2.0
+#   Actions -> Release -> Run workflow -> v0.2.0
+#
+# The tag must equal the version in cmd/syskit-gui/mygo.json ("v" + version).
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing stable tag to build and publish (e.g. v0.1.0)
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: syskit-release
+  cancel-in-progress: false
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  TAG: ${{ inputs.tag }}
+
+jobs:
+  check:
+    name: Check the tag
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag }}
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Compare the tag with the build's version
+        id: version
+        run: |
+          version=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' cmd/syskit-gui/mygo.json)
+          if [ -z "$version" ]; then
+            echo "cmd/syskit-gui/mygo.json has no version" >&2
+            exit 1
+          fi
+          if [ "v$version" != "$TAG" ]; then
+            echo "mygo.json says $version, the tag is $TAG" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: The gate
+        run: make check
+
+      - name: Write the release notes from the changelog
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          awk -v heading="## [$VERSION]" '
+            index($0, heading) == 1 { inside = 1; next }
+            inside && /^## / { exit }
+            inside { print }
+          ' CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"
+          if [ ! -s "$RUNNER_TEMP/release-notes.md" ]; then
+            echo "CHANGELOG.md has no section for $TAG" >&2
+            exit 1
+          fi
+
+      - name: Open the draft release
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --draft --verify-tag \
+              --title "SysKit $TAG" --notes-file "$RUNNER_TEMP/release-notes.md"
+          fi
+
+  build:
+    name: Package ${{ matrix.name }}
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The disk image is made with hdiutil, which only macOS has, so
+          # the macOS builds run on a Mac. Apple Silicon and Intel get a
+          # disk image each, so that either download holds only its own
+          # slice. MyGo needs no cgo, so an Ubuntu runner makes the Windows
+          # executables too; there the installer's NSIS comes from apt,
+          # where on Windows MyGo would download it at build time.
+          - name: macOS arm64 and amd64
+            os: macos-latest
+            platforms: darwin/arm64,darwin/amd64
+          - name: Windows amd64 and arm64
+            os: ubuntu-latest
+            platforms: windows/amd64,windows/arm64
+            nsis: true
+          - name: Linux amd64 and arm64
+            os: ubuntu-latest
+            platforms: linux/amd64,linux/arm64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag }}
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Install NSIS for the Windows installers
+        if: matrix.nsis
+        run: sudo apt-get update && sudo apt-get install -y nsis
+
+      # Signed and notarized macOS builds need macos.signingIdentity and
+      # the Apple credentials; without them the app is signed ad hoc.
+      - name: Package
+        shell: bash
+        run: bash scripts/package.sh "${{ matrix.platforms }}"
+
+      # Only the installers, archives and the CLI are published. The rest
+      # of a build directory (PKGBUILD, icons, .desktop, install.sh and
+      # the bare executables) is scaffolding: it lives inside the packages
+      # or only works beside an archive with its original name, and the
+      # same name from two architectures would overwrite the other in the
+      # release. The packages carry their platform and architecture in the
+      # name already; the CLI does not, so it is uploaded under
+      # "<platform>-<name>".
+      - name: Attach the packages to the draft
+        shell: bash
+        run: |
+          mkdir -p dist
+          for dir in build/*/; do
+            platform=$(basename "$dir")
+            for file in "$dir"*; do
+              [ -f "$file" ] || continue
+              name=$(basename "$file")
+              case "$name" in
+                *.dmg|*-setup-*.exe|*.tar.gz|*.deb|*.rpm)
+                  cp "$file" "dist/$name" ;;
+                syskit-cli|syskit-cli.exe)
+                  cp "$file" "dist/$platform-$name" ;;
+              esac
+            done
+          done
+          if [ -z "$(ls -A dist)" ]; then
+            echo "no packages were written under build/" >&2
+            exit 1
+          fi
+          gh release upload "$TAG" dist/* --clobber
+
+  publish:
+    name: Verify and publish
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check every platform is attached
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          assets=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+          echo "$assets"
+          missing=0
+          for name in \
+            "syskit-$VERSION-arm64.dmg" \
+            "syskit-$VERSION-amd64.dmg" \
+            "syskit-setup-$VERSION-amd64.exe" \
+            "syskit-setup-$VERSION-arm64.exe" \
+            "syskit-$VERSION-linux-amd64.tar.gz" \
+            "syskit-$VERSION-linux-arm64.tar.gz" \
+            "darwin-arm64-syskit-cli" \
+            "darwin-amd64-syskit-cli" \
+            "windows-amd64-syskit-cli.exe" \
+            "windows-arm64-syskit-cli.exe" \
+            "linux-amd64-syskit-cli" \
+            "linux-arm64-syskit-cli"; do
+            if ! grep -qxF "$name" <<< "$assets"; then
+              echo "missing: $name" >&2
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - name: Publish the release
+        run: gh release edit "$TAG" --draft=false --latest

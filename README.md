@@ -79,9 +79,9 @@ make run-gui        # build and open the window
 
 The window and the CLI are separate binaries over the same code. The
 desktop app is packaged with `make package` (see
-[Build and package](#build-and-package)); release archives will be
-published under
-[Releases](https://github.com/openovax/syskit/releases) when tagged.
+[Build and package](#build-and-package)); tagged releases are built by the
+**Release** workflow and published under
+[Releases](https://github.com/openovax/syskit/releases).
 
 ## Command line
 
@@ -284,14 +284,17 @@ make test-race      # with the race detector
 make check          # vet and tests
 
 make build-all      # the CLI for six platform/architecture pairs
-make package PLATFORMS=darwin/universal,windows/amd64
+make package PLATFORMS=darwin/arm64,darwin/amd64,windows/amd64
 ```
 
-`make package` runs MyGo's own packaging: an app bundle and disk image on
-macOS, an executable and installer on Windows, an executable with a desktop
-entry and archives on Linux. Each package also carries the CLI. The
-version comes from `cmd/syskit-gui/mygo.json`, so a release bumps it there
-and tags `vX.Y.Z`.
+`make package` runs MyGo's own packaging: an app bundle and a disk image
+per chip on macOS, an executable and installer on Windows, an executable
+with a desktop entry and archives on Linux. Each package directory also
+carries the CLI, as `syskit-cli` beside the app. The version comes from
+`cmd/syskit-gui/mygo.json`, so a release bumps it there and tags `vX.Y.Z`,
+then runs the **Release** workflow (Actions → Release → Run workflow) with
+that tag. It packages on macOS, Windows and Linux, opens a draft release,
+and publishes it once every platform is attached.
 
 ## Development
 

@@ -258,6 +258,11 @@ func (h *harness) settle(t *testing.T) {
 	// without it found nothing loading and returned before the work began.
 	h.tester.Frame()
 	deadline := time.Now().Add(2 * time.Second)
+	// A tick's collection starts on the UI thread and its scans run on
+	// goroutines, so a busy process may not have scheduled them when the
+	// first look finds nothing loading. An idle reading is believed only
+	// after it persists across a few turns of the scheduler.
+	idle := 0
 	for {
 		h.mu.Lock()
 		loading := false
@@ -272,13 +277,18 @@ func (h *harness) settle(t *testing.T) {
 			}
 		}
 		h.mu.Unlock()
-		if !loading {
+		if loading {
+			idle = 0
+		} else {
+			idle++
+		}
+		if idle >= 5 {
 			break
 		}
 		if time.Now().After(deadline) {
 			t.Fatal("collections did not finish")
 		}
-		time.Sleep(5 * time.Millisecond)
+		time.Sleep(2 * time.Millisecond)
 	}
 	h.tester.Frame()
 }

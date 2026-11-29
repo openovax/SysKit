@@ -15,10 +15,7 @@ import (
 )
 
 func newNetworkCommand(container *app.Container, options *globalOptions) *cobra.Command {
-	command := &cobra.Command{
-		Use:   "network",
-		Short: "Inspect network connections",
-	}
+	command := group("network", "Inspect network connections")
 	command.AddCommand(newNetworkConnectionsCommand(container, options))
 	return command
 }

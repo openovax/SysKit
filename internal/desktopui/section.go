@@ -27,7 +27,6 @@ type sectionView struct {
 	CollectedAt time.Time
 	Complete    bool
 	Warnings    []string
-	Refreshing  bool
 	Loaded      bool
 }
 
@@ -42,28 +41,28 @@ func (a *App) section() sectionView {
 		return sectionView{
 			Rows: s.Data.Processes, State: s.State, Err: s.Err,
 			CollectedAt: s.CollectedAt, Complete: s.Complete,
-			Warnings: s.Warnings, Refreshing: s.Refreshing, Loaded: s.Loaded,
+			Warnings: s.Warnings, Loaded: s.Loaded,
 		}
 	case desktop.TabProcesses:
 		s := a.Model.Processes()
 		return sectionView{
 			Rows: len(a.Model.ProcessRows()), State: s.State, Err: s.Err,
 			CollectedAt: s.CollectedAt, Complete: s.Complete,
-			Warnings: s.Warnings, Refreshing: s.Refreshing, Loaded: s.Loaded,
+			Warnings: s.Warnings, Loaded: s.Loaded,
 		}
 	case desktop.TabPorts:
 		s := a.Model.Ports()
 		return sectionView{
 			Rows: len(a.Model.PortRows()), State: s.State, Err: s.Err,
 			CollectedAt: s.CollectedAt, Complete: s.Complete,
-			Warnings: s.Warnings, Refreshing: s.Refreshing, Loaded: s.Loaded,
+			Warnings: s.Warnings, Loaded: s.Loaded,
 		}
 	case desktop.TabNetwork:
 		s := a.Model.Connections()
 		return sectionView{
 			Rows: len(a.Model.ConnectionRows()), State: s.State, Err: s.Err,
 			CollectedAt: s.CollectedAt, Complete: s.Complete,
-			Warnings: s.Warnings, Refreshing: s.Refreshing, Loaded: s.Loaded,
+			Warnings: s.Warnings, Loaded: s.Loaded,
 		}
 	case desktop.TabFiles:
 		if a.fileMode == fileModeHandle {
@@ -71,14 +70,14 @@ func (a *App) section() sectionView {
 			return sectionView{
 				Rows: len(a.Model.HandleRows()), State: s.State, Err: s.Err,
 				CollectedAt: s.CollectedAt, Complete: s.Complete,
-				Warnings: s.Warnings, Refreshing: s.Refreshing, Loaded: s.Loaded,
+				Warnings: s.Warnings, Loaded: s.Loaded,
 			}
 		}
 		s := a.Model.Files()
 		return sectionView{
 			Rows: len(a.Model.FileRows()), State: s.State, Err: s.Err,
 			CollectedAt: s.CollectedAt, Complete: s.Complete,
-			Warnings: s.Warnings, Refreshing: s.Refreshing, Loaded: s.Loaded,
+			Warnings: s.Warnings, Loaded: s.Loaded,
 		}
 	default:
 		// Settings inspects nothing.
@@ -91,9 +90,6 @@ func (a *App) pageStatus() (desktop.LoadState, string, time.Time, bool, []string
 	s := a.section()
 	return s.State, s.Err, s.CollectedAt, s.Complete, s.Warnings
 }
-
-// pageRefreshing reports whether the page holds rows and is collecting again.
-func (a *App) pageRefreshing() bool { return a.section().Refreshing }
 
 // pageCount is how many rows the page shows.
 func (a *App) pageCount() int { return a.section().Rows }

@@ -19,10 +19,7 @@ import (
 )
 
 func newProcessCommand(container *app.Container, options *globalOptions) *cobra.Command {
-	command := &cobra.Command{
-		Use:   "process",
-		Short: "Inspect processes",
-	}
+	command := group("process", "Inspect processes")
 	command.AddCommand(
 		newProcessListCommand(container, options),
 		newProcessInfoCommand(container, options),

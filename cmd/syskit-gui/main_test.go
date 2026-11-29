@@ -40,3 +40,18 @@ func TestParseLaunchHelpIsTheHelpSentinel(t *testing.T) {
 		})
 	}
 }
+
+func TestAQuitIsNotTakenForTheCloseButton(t *testing.T) {
+	// The close button hides the window to the tray when there is one. A
+	// quit closes the window too, and preventing that close cancels the
+	// quit: the tray's Quit, Cmd-Q and SIGTERM all left the app running.
+	if hidesOnClose(false, false) {
+		t.Error("a window with no tray hides instead of closing")
+	}
+	if !hidesOnClose(true, false) {
+		t.Error("the close button did not hide to the tray")
+	}
+	if hidesOnClose(true, true) {
+		t.Error("a quit's own close is taken for the close button")
+	}
+}

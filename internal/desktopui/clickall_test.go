@@ -95,8 +95,7 @@ func TestClickingSurvivesLiveRefresh(t *testing.T) {
 	h.settle(t)
 
 	for round := 0; round < 3; round++ {
-		h.tester.Advance(time.Second)
-		h.tester.Frame()
+		h.tick(t)
 		clickEverywhere(t, h, "processes under live refresh")
 	}
 }

@@ -91,9 +91,12 @@ func (a *App) killModal(c *ui.Context, p palette) {
 			return
 		}
 		row := *a.pendingKill
-		process := row.Process
+		// The command line tells two processes with one name apart, and the
+		// table's periodic list does not carry it: the confirmation names the
+		// process from the full read, asking for it when it has none.
+		process := a.detailFor(row.Process)
 
-		ui.Column(c).Width(460).Gap(14).Children(func() {
+		ui.Column(c).Width(460).MaxWidthPercent(modalWidthPercent).Gap(14).Children(func() {
 			ui.Text(c, s.Kill.Title).FontSize(16).Bold()
 			ui.Text(c, fmt.Sprintf(s.Kill.Message, process.Name, process.PID)).
 				FontSize(13).SingleLine()
@@ -251,7 +254,7 @@ func (a *App) groupKillModal(c *ui.Context, p palette) {
 			return
 		}
 		group := *a.pendingGroupKill
-		ui.Column(c).Width(480).Gap(14).Children(func() {
+		ui.Column(c).Width(480).MaxWidthPercent(modalWidthPercent).Gap(14).Children(func() {
 			ui.Text(c, s.Kill.GroupTitle).FontSize(16).Bold()
 			ui.Text(c, fmt.Sprintf(s.Kill.GroupMessage, group.Label, len(group.PIDs))).
 				FontSize(13)
@@ -335,12 +338,12 @@ func (a *App) confirmGroupKill(group groupKill) {
 // rather than listing them: "3 ended, 1 refused" is what a person needs.
 func (a *App) groupResult(label string, ended, refused, failed int) string {
 	s := a.strings
-	parts := []string{fmt.Sprintf("%s: %d %s", label, ended, s.Tables.Process)}
+	parts := []string{fmt.Sprintf(s.Kill.GroupEnded, label, ended)}
 	if refused > 0 {
-		parts = append(parts, fmt.Sprintf("%d %s", refused, s.Kill.NotOwned))
+		parts = append(parts, fmt.Sprintf(s.Kill.GroupRefused, refused))
 	}
 	if failed > 0 {
-		parts = append(parts, fmt.Sprintf("%d failed", failed))
+		parts = append(parts, fmt.Sprintf(s.Kill.GroupFailed, failed))
 	}
 	return strings.Join(parts, " · ")
 }

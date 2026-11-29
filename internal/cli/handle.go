@@ -14,10 +14,7 @@ import (
 )
 
 func newHandleCommand(container *app.Container, options *globalOptions) *cobra.Command {
-	command := &cobra.Command{
-		Use:   "handle",
-		Short: "Inspect process handles",
-	}
+	command := group("handle", "Inspect process handles")
 	command.AddCommand(newHandleListCommand(container, options))
 	return command
 }

@@ -32,6 +32,8 @@ type fakeSystem struct {
 	processGate chan struct{}
 
 	processCalls  int
+	tableCalls    int
+	summaryCalls  int
 	portCalls     int
 	fileCalls     int
 	handleCalls   int
@@ -57,6 +59,38 @@ func (s *fakeSystem) ListProcesses(ctx context.Context) ([]domain.Process, error
 	if s.processErr != nil {
 		return nil, s.processErr
 	}
+	return append([]domain.Process(nil), s.processes...), nil
+}
+
+// ListProcessTable is the columns read the process page collects through:
+// the same rows as the full read, without the command line and the thread
+// count that no column shows.
+func (s *fakeSystem) ListProcessTable(ctx context.Context) ([]domain.Process, error) {
+	s.mu.Lock()
+	s.tableCalls++
+	gate := s.processGate
+	s.mu.Unlock()
+	if gate != nil {
+		select {
+		case <-gate:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.processErr != nil {
+		return nil, s.processErr
+	}
+	return append([]domain.Process(nil), s.processes...), nil
+}
+
+// ListProcessSummaries is the ranking-fields read, which the ports page's
+// tree and the overview collect through when the platform offers it.
+func (s *fakeSystem) ListProcessSummaries(context.Context) ([]domain.Process, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.summaryCalls++
 	return append([]domain.Process(nil), s.processes...), nil
 }
 
@@ -120,10 +154,30 @@ func (s *fakeSystem) FindProcessFiles(_ context.Context, pid int32) ([]domain.Fi
 // still be running, so they are read under the same lock the collectors
 // write them with.
 
+// processScanCount is every read of the process list, whichever fields it
+// asked for: what a test that only cares that the page collected reads.
 func (s *fakeSystem) processScanCount() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.processCalls + s.tableCalls
+}
+
+func (s *fakeSystem) fullScanCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return s.processCalls
+}
+
+func (s *fakeSystem) tableScanCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.tableCalls
+}
+
+func (s *fakeSystem) summaryScanCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.summaryCalls
 }
 
 func (s *fakeSystem) portScanCount() int {
@@ -262,6 +316,97 @@ func TestRefreshPublishesStartedThenTheResult(t *testing.T) {
 	events := recorder.all()
 	if _, ok := events[0].(StartedEvent); !ok {
 		t.Errorf("first event is %T, want StartedEvent first", events[0])
+	}
+}
+
+func TestAPortsRefreshReadsTheProcessesOnceAndCarriesThem(t *testing.T) {
+	controller, system, recorder := newTestController(t)
+	controller.Refresh(context.Background(), KindPorts)
+
+	loaded, ok := recorder.waitFor(t, 0, "ports loaded", isLoaded(KindPorts)).(PortsLoadedEvent)
+	if !ok {
+		t.Fatal("the loaded event is not a PortsLoadedEvent")
+	}
+	// The tree names and groups the owners, so the process summary travels
+	// with the ports: the page used to start a second collection for it,
+	// which read the same list again.
+	if loaded.Processes == nil {
+		t.Fatal("the ports answer carries no process list for the tree")
+	}
+	if got := len(loaded.Processes.Data); got != 3 {
+		t.Errorf("%d processes with the ports, want 3", got)
+	}
+	if loaded.ProcessesGen == 0 {
+		t.Error("the carried list has no generation to order it by")
+	}
+	if got := system.summaryScanCount(); got != 1 {
+		t.Errorf("%d summary scans for one ports refresh, want 1", got)
+	}
+	if got := system.processScanCount(); got != 0 {
+		t.Errorf("%d full scans for a ports refresh, want none", got)
+	}
+}
+
+func TestTheProcessPageReadsTheTableUnlessItSearches(t *testing.T) {
+	controller, system, recorder := newTestController(t)
+
+	// The table's columns read names, parents, owners and counters, not
+	// command lines, so the periodic read skips the two fields only a
+	// details card and a confirmation show.
+	controller.RefreshProcesses(context.Background(), "")
+	recorder.waitFor(t, 0, "table loaded", isLoaded(KindProcesses))
+	if got := system.tableScanCount(); got != 1 {
+		t.Errorf("%d table reads for a plain refresh, want 1", got)
+	}
+	if got := system.fullScanCount(); got != 0 {
+		t.Errorf("%d full reads for a plain refresh, want none", got)
+	}
+
+	// A search matches the command line, which the table's read leaves out:
+	// the page with text asks for the whole list.
+	from := recorder.mark()
+	controller.RefreshProcesses(context.Background(), "node")
+	recorder.waitFor(t, from, "search loaded", isLoaded(KindProcesses))
+	if got := system.fullScanCount(); got != 1 {
+		t.Errorf("%d full reads for a search, want 1", got)
+	}
+	if got := system.tableScanCount(); got != 1 {
+		t.Errorf("%d table reads after a search, want the one before it", got)
+	}
+}
+
+func TestAProcessDetailReadAnswersWithTheWholeProcess(t *testing.T) {
+	controller, system, recorder := newTestController(t)
+	system.mu.Lock()
+	system.processes[0].Cmdline = "node --inspect server.js"
+	system.mu.Unlock()
+
+	controller.RefreshProcessDetail(context.Background(), "10")
+	event, ok := recorder.waitFor(t, 0, "process detail", func(e Event) bool {
+		_, ok := e.(ProcessDetailLoadedEvent)
+		return ok
+	}).(ProcessDetailLoadedEvent)
+	if !ok {
+		t.Fatal("the published event is not a ProcessDetailLoadedEvent")
+	}
+	if event.Result.Data == nil || event.Result.Data.PID != 10 {
+		t.Fatalf("detail = %#v, want PID 10", event.Result.Data)
+	}
+	// The read is the one that carries the fields the table leaves out.
+	if event.Result.Data.Cmdline != "node --inspect server.js" {
+		t.Errorf("cmdline = %q, want the full read's", event.Result.Data.Cmdline)
+	}
+}
+
+func TestAProcessDetailReadOfANonsensePIDFails(t *testing.T) {
+	controller, _, recorder := newTestController(t)
+	controller.RefreshProcessDetail(context.Background(), "nonsense")
+	event := recorder.waitFor(t, 0, "invalid pid failure", func(e Event) bool {
+		failed, ok := e.(FailedEvent)
+		return ok && failed.What == KindProcessDetail
+	}).(FailedEvent)
+	if !errors.Is(event.Err, ErrInvalidPID) {
+		t.Errorf("error %v, want ErrInvalidPID", event.Err)
 	}
 }
 
@@ -447,15 +592,20 @@ func TestCancelAllStopsEveryCollection(t *testing.T) {
 	system.setGate(gate)
 	defer close(gate)
 
+	// Two kinds that run apart: a ports collection supersedes the process
+	// read it carries, so pairing it with processes would leave one
+	// collection, not two.
 	controller.Refresh(context.Background(), KindProcesses)
-	controller.Refresh(context.Background(), KindPorts)
+	controller.Refresh(context.Background(), KindOverview)
 	from := recorder.mark()
 	controller.CancelAll()
 
-	recorder.waitFor(t, from, "processes cancelled", func(e Event) bool {
-		cancelled, ok := e.(CancelledEvent)
-		return ok && cancelled.What == KindProcesses
-	})
+	for _, kind := range []Kind{KindProcesses, KindOverview} {
+		recorder.waitFor(t, from, kind.String()+" cancelled", func(e Event) bool {
+			cancelled, ok := e.(CancelledEvent)
+			return ok && cancelled.What == kind
+		})
+	}
 }
 
 func TestCancelledParentPublishesNothing(t *testing.T) {

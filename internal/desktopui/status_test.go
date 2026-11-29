@@ -1,6 +1,7 @@
 package desktopui
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -37,6 +38,43 @@ func TestStatusLineStaysShortAndKeepsTheReasonInItsTooltip(t *testing.T) {
 	}
 	if strings.Contains(texts, "partial result:") {
 		t.Errorf("the header repeats words it already said: %v", h.texts())
+	}
+}
+
+// A refresh of a page that already shows rows must not move the header.
+//
+// The ports page collects ports and process names as two answers, and the
+// one that lands first used to draw its progress mark before the live pill,
+// pushing the pill and the count sideways until the other answer landed and
+// the mark went away: the header jumped right and back on every refresh.
+func TestARefreshDoesNotMoveTheHeader(t *testing.T) {
+	h := newHarness(t, nil)
+	h.app.Model.SetTab(desktop.TabPorts)
+	at := time.Date(2026, time.November, 29, 16, 27, 26, 0, time.UTC)
+	h.app.Model.Apply(desktop.PortsLoadedEvent{Gen: 1, Result: domain.Result[[]domain.Port]{
+		Complete:    true,
+		CollectedAt: at,
+		Data: []domain.Port{
+			{Protocol: "tcp", LocalAddr: "*", LocalPort: 53, PID: 10, Process: "dns"},
+		},
+	}})
+	h.tester.Frame()
+
+	meta := fmt.Sprintf("%d %s · %s", 1, h.app.strings.Status.Rows, localClock(at))
+	before, ok := h.tester.Find(meta)
+	if !ok {
+		t.Fatalf("the header shows no count: %v", h.texts())
+	}
+
+	h.app.Model.Apply(desktop.StartedEvent{What: desktop.KindPorts, Gen: 2})
+	h.tester.Frame()
+
+	after, ok := h.tester.Find(meta)
+	if !ok {
+		t.Fatalf("the count disappeared while refreshing: %v", h.texts())
+	}
+	if after.X != before.X {
+		t.Errorf("the header moved while refreshing: count x %.1f -> %.1f", before.X, after.X)
 	}
 }
 

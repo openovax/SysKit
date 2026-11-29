@@ -7,6 +7,11 @@ import (
 	"syskit/internal/domain"
 )
 
+// errNoListener reports a port query that nothing is bound to. It is a
+// negative answer, not a failed scan: the scan ran, and the answer is that
+// no process holds the port.
+var errNoListener = errors.New("no process holds port")
+
 type collectionError struct {
 	err error
 }
@@ -39,7 +44,7 @@ func ExitCode(err error) int {
 	if errors.Is(err, domain.ErrUnsupported) {
 		return 3
 	}
-	if errors.Is(err, domain.ErrProcessNotFound) {
+	if errors.Is(err, domain.ErrProcessNotFound) || errors.Is(err, errNoListener) {
 		return 5
 	}
 	var collection *collectionError

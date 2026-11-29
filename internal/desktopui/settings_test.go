@@ -10,6 +10,7 @@ import (
 
 	"syskit/internal/config"
 	"syskit/internal/desktop"
+	"syskit/internal/domain"
 	"syskit/internal/export"
 )
 
@@ -105,6 +106,32 @@ func TestExportButtonIsNotBuiltOnTheOverview(t *testing.T) {
 	h.tester.Frame()
 	if err := h.tester.Click("Export CSV"); err != nil {
 		t.Errorf("the process table has no export: %v", err)
+	}
+}
+
+func TestExportingTheProcessTableReadsTheCommandLinesItWrites(t *testing.T) {
+	h := newHarness(t, nil)
+	h.app.Model.SetTab(desktop.TabProcesses)
+	// Start from a table list: its rows carry no command line, and the CSV
+	// has a CMDLINE column.
+	h.app.Model.Apply(desktop.ProcessesLoadedEvent{
+		Gen: 1,
+		Result: domain.Result[[]domain.Process]{
+			Complete: true,
+			Data:     []domain.Process{{PID: 10, Name: "node"}},
+		},
+	})
+	h.tester.Frame()
+	if got := h.system.fullProcessScanCount(); got != 0 {
+		t.Fatalf("%d command-line reads before exporting, want none", got)
+	}
+
+	if err := h.tester.Click("Export CSV"); err != nil {
+		t.Fatalf("click Export CSV: %v", err)
+	}
+	h.tester.Frame()
+	if got := h.system.fullProcessScanCount(); got != 1 {
+		t.Errorf("%d command-line reads for the export, want 1", got)
 	}
 }
 

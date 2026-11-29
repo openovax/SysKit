@@ -160,6 +160,19 @@ func (m *Model) SortProcesses(column string) {
 func (m *Model) ProcessSort() SortOrder {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	return m.processOrder()
+}
+
+// processOrder is the table's order, defaulting to CPU descending: a
+// process page is opened to find what is using the machine, and the
+// heaviest CPU consumer is that answer.
+//
+// The stored order stays zero, so the first click on the CPU header
+// reverses the default instead of asking for it again.
+func (m *Model) processOrder() SortOrder {
+	if m.processSort.Column == "" {
+		return SortOrder{Column: "cpu", Descending: true}
+	}
 	return m.processSort
 }
 

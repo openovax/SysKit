@@ -35,9 +35,8 @@ func TestSettingsPageDoesNotCollect(t *testing.T) {
 	h := newHarness(t, nil)
 	h.app.Model.SetTab(desktop.TabSettings)
 	h.app.Model.SetAutoRefresh(true)
-	h.tester.Frame()
-	h.tester.Advance(desktop.DefaultRefreshInterval)
-	h.tester.Frame()
+	h.tick(t)
+	h.tick(t)
 
 	h.system.mu.Lock()
 	calls := h.system.processCalls + h.system.fileCalls + h.system.handleCalls
@@ -71,6 +70,24 @@ func TestSwitchingLanguageRedrawsEveryLabel(t *testing.T) {
 	// The sidebar follows too, since it is part of the same frame.
 	if !h.hasText("进程") || !h.hasText("端口") {
 		t.Errorf("the sidebar did not switch: %v", h.texts())
+	}
+}
+
+func TestALanguageChangeTellsTheMenuBarToFollow(t *testing.T) {
+	// The tray's labels sit outside the window, where the redraw that
+	// follows a language change does not reach: the change has to announce
+	// itself to whoever built the tray.
+	app := New(desktop.NewModel(), nil, config.Store{})
+	var notified int
+	app.OnLanguageChange = func() { notified++ }
+
+	app.SetLanguage(i18n.Chinese)
+
+	if notified != 1 {
+		t.Errorf("the language change notified the menu bar %d times, want 1", notified)
+	}
+	if got := app.Language(); got != i18n.Chinese {
+		t.Errorf("language = %v, want Chinese", got)
 	}
 }
 

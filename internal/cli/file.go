@@ -18,10 +18,7 @@ import (
 )
 
 func newFileCommand(container *app.Container, options *globalOptions) *cobra.Command {
-	command := &cobra.Command{
-		Use:   "file",
-		Short: "Inspect files and their owners",
-	}
+	command := group("file", "Inspect files and their owners")
 	command.AddCommand(newFileOwnersCommand(container, options), newFileListCommand(container, options))
 	return command
 }

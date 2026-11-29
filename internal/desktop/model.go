@@ -279,6 +279,21 @@ type Model struct {
 	handles     Section[domain.Handle]
 	overview    OverviewSection
 
+	// processesSummary marks the held process list as collected with the
+	// ranking fields only, which is enough for the ports page's tree but
+	// not for the process page's columns.
+	processesSummary bool
+
+	// processDetails holds the full reads made on demand for the details
+	// card and the termination confirmation, keyed by process identity.
+	// They are dropped whenever a list lands: a PID reused by another
+	// program must not answer with an older read.
+	processDetails map[string]domain.Process
+	// processDetailAsked is the identity the view asked a full read for
+	// since the last list, so that a frame that has not seen the answer
+	// does not ask again.
+	processDetailAsked string
+
 	fileQuery FileQuery
 	handlePID string
 
@@ -311,9 +326,14 @@ func NewModel() *Model {
 	}
 }
 
-// DefaultRefreshInterval is how often live data collects: fast enough to
-// watch, slow enough that the tool does not become the load it measures.
-const DefaultRefreshInterval = time.Second
+// DefaultRefreshInterval is how often live data collects.
+//
+// Two seconds, from the measured cost of a collection rather than from
+// taste: one overview scan of a 650-process machine costs about 320 ms of
+// CPU, so a one-second period would hold a third of a core for as long as
+// the window is watched. A person can still ask for one second, and then
+// the price is the one the settings page states.
+const DefaultRefreshInterval = 2 * time.Second
 
 // Tab returns the page shown.
 func (m *Model) Tab() Tab {
@@ -410,6 +430,43 @@ func (m *Model) Processes() Section[domain.Process] {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.processes
+}
+
+// ProcessesSummary reports whether the held process list carries only the
+// ranking fields, as the ports page's tree collects it.
+func (m *Model) ProcessesSummary() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.processesSummary
+}
+
+// ProcessDetail returns the full read of a process, when one was made since
+// the list it belongs to was collected.
+func (m *Model) ProcessDetail(identity string) (domain.Process, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	process, ok := m.processDetails[identity]
+	return process, ok
+}
+
+// NeedsProcessDetail reports whether the view should ask for a process's
+// full read, and records the question so that the frames drawn before the
+// answer lands do not ask again. A list has to be collected since the last
+// question for it to be asked anew: its fields belong to that list.
+func (m *Model) NeedsProcessDetail(identity string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if identity == "" {
+		return false
+	}
+	if _, ok := m.processDetails[identity]; ok {
+		return false
+	}
+	if m.processDetailAsked == identity {
+		return false
+	}
+	m.processDetailAsked = identity
+	return true
 }
 
 func (m *Model) Ports() Section[domain.Port] {

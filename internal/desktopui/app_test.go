@@ -30,6 +30,8 @@ type fakeSystem struct {
 	overview  domain.Overview
 
 	processCalls int
+	tableCalls   int
+	summaryCalls int
 	portCalls    int
 	fileCalls    int
 	handleCalls  int
@@ -47,6 +49,24 @@ func (s *fakeSystem) ListProcesses(context.Context) ([]domain.Process, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.processCalls++
+	return append([]domain.Process(nil), s.processes...), nil
+}
+
+// ListProcessTable is the process page's periodic read: the columns'
+// fields, without the command line and thread count a details card shows.
+func (s *fakeSystem) ListProcessTable(context.Context) ([]domain.Process, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.tableCalls++
+	return append([]domain.Process(nil), s.processes...), nil
+}
+
+// ListProcessSummaries is the ranking-fields read the real system offers:
+// the ports page's tree collects through it.
+func (s *fakeSystem) ListProcessSummaries(context.Context) ([]domain.Process, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.summaryCalls++
 	return append([]domain.Process(nil), s.processes...), nil
 }
 
@@ -119,10 +139,31 @@ func (s *fakeSystem) portScanCount() int {
 	return s.portCalls
 }
 
+// processScanCount is every read of the process list, whichever fields it
+// asked for: what a test that only cares that the page collected reads.
 func (s *fakeSystem) processScanCount() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.processCalls + s.tableCalls
+}
+
+// fullProcessScanCount is the reads that carry command lines.
+func (s *fakeSystem) fullProcessScanCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return s.processCalls
+}
+
+func (s *fakeSystem) tableScanCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.tableCalls
+}
+
+func (s *fakeSystem) summaryScanCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.summaryCalls
 }
 
 func (s *fakeSystem) fileScan() (pid int32, path string, calls int) {
@@ -244,6 +285,16 @@ func (h *harness) settle(t *testing.T) {
 
 func (h *harness) texts() []string { return h.tester.Texts() }
 
+// tick is one live-refresh tick, as the app's own timer sends it: the frame
+// first records the window's state, and the collection that follows is
+// applied by settle.
+func (h *harness) tick(t *testing.T) {
+	t.Helper()
+	h.tester.Frame()
+	h.app.refreshTick()
+	h.settle(t)
+}
+
 func (h *harness) hasText(want string) bool {
 	for _, text := range h.texts() {
 		if text == want {
@@ -270,11 +321,13 @@ func TestOverviewDrawsCountsFromOneCollection(t *testing.T) {
 			t.Errorf("no %q on the overview: %v", want, h.texts())
 		}
 	}
-	h.system.mu.Lock()
-	calls := h.system.processCalls
-	h.system.mu.Unlock()
-	if calls != 1 {
-		t.Errorf("%d process scans for one overview, want 1", calls)
+	// The overview ranks processes, so it reads the summary fields: a full
+	// scan would pay per-process reads whose columns it does not show.
+	if got := h.system.summaryScanCount(); got != 1 {
+		t.Errorf("%d summary process scans for one overview, want 1", got)
+	}
+	if got := h.system.processScanCount(); got != 0 {
+		t.Errorf("%d full process scans for one overview, want none", got)
 	}
 }
 
@@ -287,7 +340,10 @@ func TestSidebarSwitchesPagesAndCollectsThatPageOnly(t *testing.T) {
 	h.app.Refresh()
 	h.settle(t)
 	// The port page groups by program, so the number is its own column and
-	// the program is the folder above it.
+	// the program is the folder above it. The groups start folded, so one is
+	// opened here before its rows are read.
+	openAllGroups(h, buildTreeFor(h))
+	h.tester.Frame()
 	if !h.hasText("5432") {
 		t.Errorf("no port 5432 on the ports page: %v", h.texts())
 	}
@@ -300,6 +356,36 @@ func TestSidebarSwitchesPagesAndCollectsThatPageOnly(t *testing.T) {
 	h.settle(t)
 	if !h.hasText("ESTABLISHED") {
 		t.Errorf("no connection state on the network page: %v", h.texts())
+	}
+}
+
+func TestPortsTreeCollectsSummariesAndTheProcessPageCollectsTheRest(t *testing.T) {
+	h := newHarness(t, nil)
+	h.click(t, "Ports")
+	h.settle(t)
+
+	// The tree names each owner; that needs no command line or user, which
+	// a full scan pays a read per process for. The summary is the one the
+	// ports collection read to name the rows, so one refresh reads it once.
+	if got := h.system.summaryScanCount(); got != 1 {
+		t.Errorf("%d summary process scans for one ports collection, want 1", got)
+	}
+	if got := h.system.processScanCount(); got != 0 {
+		t.Errorf("%d full process scans for the port tree, want none", got)
+	}
+	if !h.hasText("postgres") {
+		t.Errorf("the tree does not name the port's owner: %v", h.texts())
+	}
+
+	// The process page's columns read fields the summary does not carry, so
+	// arriving collects again even though the section holds rows.
+	h.click(t, "Processes")
+	if !waitForProcessCalls(h, 1, 2*time.Second) {
+		t.Fatal("the process page did not collect for its own columns")
+	}
+	h.settle(t)
+	if !h.hasText("node") {
+		t.Errorf("the process page shows no rows: %v", h.texts())
 	}
 }
 

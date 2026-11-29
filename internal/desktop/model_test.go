@@ -39,6 +39,95 @@ func processNames(rows []ProcessRow) []string {
 	return names
 }
 
+// The process page draws columns the summary does not collect, so the
+// model says which kind of list it holds.
+func TestThePortsSummaryMarksTheListAndYieldsToANewerFullRead(t *testing.T) {
+	model := NewModel()
+	summary := domain.Result[[]domain.Process]{Data: testProcesses()[:1], Complete: true}
+	model.Apply(PortsLoadedEvent{
+		Gen:          1,
+		Result:       domain.Result[[]domain.Port]{Data: []domain.Port{{Protocol: "tcp", LocalPort: 3000}}},
+		Processes:    &summary,
+		ProcessesGen: 1,
+	})
+	if !model.ProcessesSummary() {
+		t.Error("the list the ports carried is not marked as a summary")
+	}
+	if got := len(model.Processes().Rows); got != 1 {
+		t.Errorf("%d processes from the ports collection, want 1", got)
+	}
+
+	model.Apply(ProcessesLoadedEvent{
+		Gen:    2,
+		Result: domain.Result[[]domain.Process]{Data: testProcesses(), Complete: true},
+	})
+	if model.ProcessesSummary() {
+		t.Error("a full collection still marks the list as a summary")
+	}
+
+	// A ports collection that started before the full read answers after it:
+	// its summary is older and must not replace the newer list.
+	model.Apply(PortsLoadedEvent{
+		Gen:          2,
+		Result:       domain.Result[[]domain.Port]{Data: []domain.Port{{Protocol: "tcp", LocalPort: 3000}}},
+		Processes:    &summary,
+		ProcessesGen: 1,
+	})
+	if model.ProcessesSummary() {
+		t.Error("an older summary replaced the newer full list")
+	}
+	if got := len(model.Processes().Rows); got != len(testProcesses()) {
+		t.Errorf("%d processes after an older summary landed, want %d", got, len(testProcesses()))
+	}
+}
+
+// The details card reads fields the periodic table list leaves out, so it
+// asks for one process in full; the ask is made once, and the answer lives
+// only as long as the list it describes.
+func TestAFullReadIsAskedOnceAndDroppedWithItsList(t *testing.T) {
+	model := loadedProcesses(t, testProcesses())
+
+	if model.NeedsProcessDetail("") {
+		t.Error("an empty identity asked for a read")
+	}
+	if _, ok := model.ProcessDetail("10"); ok {
+		t.Error("a detail was known before one was read")
+	}
+	if !model.NeedsProcessDetail("10") {
+		t.Error("the first frame did not ask for the full read")
+	}
+	if model.NeedsProcessDetail("10") {
+		t.Error("a frame drawn before the answer asked again")
+	}
+
+	model.Apply(ProcessDetailLoadedEvent{
+		Gen: 1,
+		Result: domain.Result[*domain.Process]{Data: &domain.Process{
+			PID: 10, Name: "node", Cmdline: "node server.js",
+		}},
+	})
+	full, ok := model.ProcessDetail("10")
+	if !ok || full.Cmdline != "node server.js" {
+		t.Fatalf("detail = %#v (known %v), want the read process", full, ok)
+	}
+	if model.NeedsProcessDetail("10") {
+		t.Error("a known detail was asked for again")
+	}
+
+	// A list answers for the processes it names: a PID reused by another
+	// program must not be described by the older read.
+	model.Apply(ProcessesLoadedEvent{
+		Gen:    2,
+		Result: domain.Result[[]domain.Process]{Data: testProcesses()},
+	})
+	if _, ok := model.ProcessDetail("10"); ok {
+		t.Error("a full read survived the list it belonged to")
+	}
+	if !model.NeedsProcessDetail("10") {
+		t.Error("the new list did not allow a fresh read")
+	}
+}
+
 func TestApplyMarksSectionReadyWithProvenance(t *testing.T) {
 	model := loadedProcesses(t, testProcesses())
 	section := model.Processes()
@@ -233,6 +322,33 @@ func TestUnknownSortColumnKeepsCollectedOrder(t *testing.T) {
 	model.mu.Unlock()
 	if got, want := processNames(model.ProcessRows()), []string{"node", "chrome", "postgres"}; !equalStrings(got, want) {
 		t.Errorf("%q, want the collected order %q", got, want)
+	}
+}
+
+func TestTheProcessTableStartsWithTheHeaviestCPUFirst(t *testing.T) {
+	model := loadedProcesses(t, []domain.Process{
+		{PID: 1, Name: "quiet", CPUPercent: 0.2, MemoryRSS: 10},
+		{PID: 2, Name: "busy", CPUPercent: 9, MemoryRSS: 10},
+		{PID: 3, Name: "twin", CPUPercent: 0.2, MemoryRSS: 900},
+	})
+	// A process page is opened to find what is using the machine.
+	if got := model.ProcessSort(); got.Column != "cpu" || !got.Descending {
+		t.Errorf("default order %+v, want cpu descending", got)
+	}
+	// Of two processes using as much CPU, the one holding more memory is
+	// heavier.
+	if got, want := processNames(model.ProcessRows()), []string{"busy", "twin", "quiet"}; !equalStrings(got, want) {
+		t.Errorf("default rows %q, want %q", got, want)
+	}
+
+	// The first click on the CPU header reverses the default; it does not
+	// ask for the order already shown.
+	model.SortProcesses("cpu")
+	if got := model.ProcessSort(); got.Column != "cpu" || got.Descending {
+		t.Errorf("after one click %+v, want cpu ascending", got)
+	}
+	if got, want := processNames(model.ProcessRows()), []string{"quiet", "twin", "busy"}; !equalStrings(got, want) {
+		t.Errorf("rows after one click %q, want %q", got, want)
 	}
 }
 

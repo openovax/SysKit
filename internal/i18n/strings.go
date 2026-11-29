@@ -64,6 +64,15 @@ type Strings struct {
 		Settings string
 	}
 
+	// Tray is the menu bar's menu. Its labels live outside the window, so
+	// a language change has to rebuild it rather than redraw it.
+	Tray struct {
+		Open         string
+		Settings     string
+		CheckUpdates string
+		Quit         string
+	}
+
 	// Page names, as the sidebar shows them.
 	Pages struct {
 		Overview  string
@@ -117,10 +126,15 @@ type Strings struct {
 		TopMemory          string
 		TopCPU             string
 		TopDisk            string
+		TopNetwork         string
 		NoMemory           string
 		Hint               string
 		NothingRanked      string
-		TopNetwork         string
+		NetworkTitle       string
+		NetworkRecv        string
+		NetworkSend        string
+		NetworkSinceBoot   string
+		NetworkNote        string
 		NetworkNotMeasured string
 	}
 
@@ -150,6 +164,7 @@ type Strings struct {
 		Started    string
 		Executable string
 		Cmdline    string
+		Actions    string
 	}
 
 	// Details is the inspector under a table.
@@ -173,6 +188,8 @@ type Strings struct {
 		NothingToShow        string
 		AskQuestion          string
 		AskQuestionHint      string
+		CouldNotAnswer       string
+		CouldNotAnswerHint   string
 	}
 
 	// Files is the page that asks a question before it collects.
@@ -231,6 +248,9 @@ type Strings struct {
 		GroupDetail     string
 		ConfirmAll      string
 		ConfirmAllShort string
+		GroupEnded      string
+		GroupRefused    string
+		GroupFailed     string
 	}
 
 	// Settings is the preferences page.
@@ -309,6 +329,17 @@ var english = Strings{
 		Name:     "SysKit",
 		Tagline:  "Processes, ports and files",
 		Settings: "Settings",
+	},
+	Tray: struct {
+		Open         string
+		Settings     string
+		CheckUpdates string
+		Quit         string
+	}{
+		Open:         "Open SysKit",
+		Settings:     "Settings…",
+		CheckUpdates: "Check for Updates…",
+		Quit:         "Quit SysKit",
 	},
 	Pages: struct {
 		Overview  string
@@ -390,10 +421,15 @@ var english = Strings{
 		TopMemory          string
 		TopCPU             string
 		TopDisk            string
+		TopNetwork         string
 		NoMemory           string
 		Hint               string
 		NothingRanked      string
-		TopNetwork         string
+		NetworkTitle       string
+		NetworkRecv        string
+		NetworkSend        string
+		NetworkSinceBoot   string
+		NetworkNote        string
 		NetworkNotMeasured string
 	}{
 		Processes:          "Processes",
@@ -403,11 +439,16 @@ var english = Strings{
 		Listening:          "listening",
 		TopMemory:          "Largest resident sets",
 		TopCPU:             "Busiest processors",
-		TopDisk:            "Busiest disks",
+		TopDisk:            "Most disk I/O",
+		TopNetwork:         "Most network traffic",
 		NoMemory:           "No process memory reported.",
 		NothingRanked:      "Nothing to rank here.",
-		TopNetwork:         "Busiest network",
-		NetworkNotMeasured: "Not measured: no portable per-process network counters.",
+		NetworkTitle:       "Network throughput",
+		NetworkRecv:        "Received",
+		NetworkSend:        "Sent",
+		NetworkSinceBoot:   "since boot",
+		NetworkNote:        "Host-wide: this platform reports no per-application traffic.",
+		NetworkNotMeasured: "Not measured: this platform reports no network counters.",
 		Hint:               "Refresh to summarize this machine.",
 	},
 	Tables: struct {
@@ -435,6 +476,7 @@ var english = Strings{
 		Started    string
 		Executable string
 		Cmdline    string
+		Actions    string
 	}{
 		PID:        "PID",
 		PPID:       "PPID",
@@ -460,6 +502,7 @@ var english = Strings{
 		Started:    "Started",
 		Executable: "Executable",
 		Cmdline:    "Command line",
+		Actions:    "Actions",
 	},
 	Details: struct {
 		Title     string
@@ -486,6 +529,8 @@ var english = Strings{
 		NothingToShow        string
 		AskQuestion          string
 		AskQuestionHint      string
+		CouldNotAnswer       string
+		CouldNotAnswerHint   string
 	}{
 		NothingMatches:       "Nothing matches",
 		NothingMatchesDetail: "No %s contain %q.",
@@ -496,6 +541,8 @@ var english = Strings{
 		NothingToShow:        "Nothing to show",
 		AskQuestion:          "Ask a question",
 		AskQuestionHint:      "Enter a path or a process ID, then choose Find.",
+		CouldNotAnswer:       "Could not answer the question",
+		CouldNotAnswerHint:   "The question failed; the reason is beside the page title.",
 	},
 	Files: struct {
 		ByPath      string
@@ -572,6 +619,9 @@ var english = Strings{
 		GroupDetail     string
 		ConfirmAll      string
 		ConfirmAllShort string
+		GroupEnded      string
+		GroupRefused    string
+		GroupFailed     string
 	}{
 		Title:           "Terminate process?",
 		Message:         "%s (PID %d) will be asked to exit.",
@@ -590,6 +640,9 @@ var english = Strings{
 		GroupDetail:     "Unsaved work in any of them may be lost. This cannot be undone.",
 		ConfirmAll:      "Terminate all",
 		ConfirmAllShort: "End all",
+		GroupEnded:      "%s: %d exited",
+		GroupRefused:    "%d refused (another user)",
+		GroupFailed:     "%d failed",
 	},
 	Settings: struct {
 		Title           string
@@ -632,7 +685,7 @@ var english = Strings{
 		LanguageHint:    "Applies at once, and is remembered.",
 		Data:            "Data",
 		Refresh:         "Auto-refresh every",
-		RefreshHint:     "Every second by default, and paused while the window is hidden or in the background.",
+		RefreshHint:     "Every two seconds by default, and paused while the window is hidden or in the background.",
 		RefreshOff:      "Off",
 		Seconds:         "%d s",
 		About:           "About",
@@ -697,6 +750,17 @@ var zhHans = Strings{
 		Name:     "SysKit",
 		Tagline:  "进程、端口与文件",
 		Settings: "设置",
+	},
+	Tray: struct {
+		Open         string
+		Settings     string
+		CheckUpdates string
+		Quit         string
+	}{
+		Open:         "打开 SysKit",
+		Settings:     "设置…",
+		CheckUpdates: "检查更新…",
+		Quit:         "退出 SysKit",
 	},
 	Pages: struct {
 		Overview  string
@@ -778,10 +842,15 @@ var zhHans = Strings{
 		TopMemory          string
 		TopCPU             string
 		TopDisk            string
+		TopNetwork         string
 		NoMemory           string
 		Hint               string
 		NothingRanked      string
-		TopNetwork         string
+		NetworkTitle       string
+		NetworkRecv        string
+		NetworkSend        string
+		NetworkSinceBoot   string
+		NetworkNote        string
 		NetworkNotMeasured string
 	}{
 		Processes:          "进程",
@@ -791,11 +860,16 @@ var zhHans = Strings{
 		Listening:          "监听中",
 		TopMemory:          "内存占用最高",
 		TopCPU:             "CPU 占用最高",
-		TopDisk:            "磁盘读写最高",
+		TopDisk:            "磁盘读写最多",
+		TopNetwork:         "网络流量最多",
 		NoMemory:           "未获取到进程内存信息。",
 		NothingRanked:      "该项暂无可排序数据。",
-		TopNetwork:         "网络吞吐最高",
-		NetworkNotMeasured: "未采集：各平台没有可移植的进程级网络计数器。",
+		NetworkTitle:       "网络吞吐",
+		NetworkRecv:        "接收",
+		NetworkSend:        "发送",
+		NetworkSinceBoot:   "自启动以来",
+		NetworkNote:        "整机统计：当前平台读不到按应用的网络流量。",
+		NetworkNotMeasured: "未采集：当前平台没有可用的网络计数器。",
 		Hint:               "点击刷新以汇总本机状态。",
 	},
 	Tables: struct {
@@ -823,6 +897,7 @@ var zhHans = Strings{
 		Started    string
 		Executable string
 		Cmdline    string
+		Actions    string
 	}{
 		PID:        "PID",
 		PPID:       "父进程",
@@ -848,6 +923,7 @@ var zhHans = Strings{
 		Started:    "启动时间",
 		Executable: "可执行文件",
 		Cmdline:    "命令行",
+		Actions:    "操作",
 	},
 	Details: struct {
 		Title     string
@@ -874,6 +950,8 @@ var zhHans = Strings{
 		NothingToShow        string
 		AskQuestion          string
 		AskQuestionHint      string
+		CouldNotAnswer       string
+		CouldNotAnswerHint   string
 	}{
 		NothingMatches:       "没有匹配项",
 		NothingMatchesDetail: "没有%s包含“%s”。",
@@ -884,6 +962,8 @@ var zhHans = Strings{
 		NothingToShow:        "暂无内容",
 		AskQuestion:          "请先提出查询",
 		AskQuestionHint:      "输入路径或进程 ID，然后点击查找。",
+		CouldNotAnswer:       "无法回答该查询",
+		CouldNotAnswerHint:   "查询失败，原因见页面标题旁。",
 	},
 	Files: struct {
 		ByPath      string
@@ -960,6 +1040,9 @@ var zhHans = Strings{
 		GroupDetail     string
 		ConfirmAll      string
 		ConfirmAllShort string
+		GroupEnded      string
+		GroupRefused    string
+		GroupFailed     string
 	}{
 		Title:           "结束该进程？",
 		Message:         "%s（PID %d）将被要求退出。",
@@ -978,6 +1061,9 @@ var zhHans = Strings{
 		GroupDetail:     "其中任何未保存的工作都可能丢失，此操作无法撤销。",
 		ConfirmAll:      "全部结束",
 		ConfirmAllShort: "全部结束",
+		GroupEnded:      "%s：已退出 %d 个进程",
+		GroupRefused:    "另有 %d 个属于其他用户，未结束",
+		GroupFailed:     "%d 个失败",
 	},
 	Settings: struct {
 		Title           string
@@ -1020,7 +1106,7 @@ var zhHans = Strings{
 		LanguageHint:    "立即生效，并会被记住。",
 		Data:            "数据",
 		Refresh:         "自动刷新间隔",
-		RefreshHint:     "默认每秒一次；窗口隐藏或在后台时暂停采集。",
+		RefreshHint:     "默认每两秒一次；窗口隐藏或在后台时暂停采集。",
 		RefreshOff:      "关闭",
 		Seconds:         "%d 秒",
 		About:           "关于",

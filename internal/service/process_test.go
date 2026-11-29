@@ -466,3 +466,95 @@ func TestProcessServiceGetProcessPreservesNilPartialData(t *testing.T) {
 		t.Fatalf("get calls = %d, now calls = %d", provider.getCalls, nowCalls)
 	}
 }
+
+type fakeSummaryProvider struct {
+	fakeProcessProvider
+	summaryItems []domain.Process
+	summaryCalls int
+}
+
+func (f *fakeSummaryProvider) ListProcessSummaries(context.Context) ([]domain.Process, error) {
+	f.summaryCalls++
+	return f.summaryItems, nil
+}
+
+var _ ports.ProcessSummaryProvider = (*fakeSummaryProvider)(nil)
+
+func TestListProcessSummariesPrefersTheProvidersSummary(t *testing.T) {
+	provider := &fakeSummaryProvider{
+		fakeProcessProvider: fakeProcessProvider{items: []domain.Process{{PID: 1, Name: "full"}}},
+		summaryItems:        []domain.Process{{PID: 2, Name: "summary"}},
+	}
+	service := NewProcessService(provider)
+	service.now = func() time.Time { return time.Unix(200, 0) }
+
+	result, err := service.ListProcessSummaries(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if provider.summaryCalls != 1 {
+		t.Fatalf("summary calls = %d, want 1", provider.summaryCalls)
+	}
+	if len(result.Data) != 1 || result.Data[0].PID != 2 {
+		t.Fatalf("rows = %#v, want the provider's summary rows", result.Data)
+	}
+}
+
+func TestListProcessSummariesFallsBackToTheFullList(t *testing.T) {
+	service := NewProcessService(fakeProcessProvider{items: []domain.Process{{PID: 1, Name: "one"}}})
+	service.now = func() time.Time { return time.Unix(200, 0) }
+
+	result, err := service.ListProcessSummaries(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Data) != 1 || result.Data[0].Name != "one" {
+		t.Fatalf("rows = %#v, want the full list", result.Data)
+	}
+}
+
+type fakeTableProvider struct {
+	fakeProcessProvider
+	tableItems []domain.Process
+	tableCalls int
+}
+
+func (f *fakeTableProvider) ListProcessTable(context.Context) ([]domain.Process, error) {
+	f.tableCalls++
+	return f.tableItems, nil
+}
+
+var _ ports.ProcessTableProvider = (*fakeTableProvider)(nil)
+
+func TestListProcessTablePrefersTheProvidersTableRead(t *testing.T) {
+	provider := &fakeTableProvider{
+		fakeProcessProvider: fakeProcessProvider{items: []domain.Process{{PID: 1, Name: "full"}}},
+		tableItems:          []domain.Process{{PID: 2, Name: "table"}},
+	}
+	service := NewProcessService(provider)
+	service.now = func() time.Time { return time.Unix(200, 0) }
+
+	result, err := service.ListProcessTable(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if provider.tableCalls != 1 {
+		t.Fatalf("table calls = %d, want 1", provider.tableCalls)
+	}
+	if len(result.Data) != 1 || result.Data[0].PID != 2 {
+		t.Fatalf("rows = %#v, want the provider's table rows", result.Data)
+	}
+}
+
+func TestListProcessTableFallsBackToTheFullList(t *testing.T) {
+	service := NewProcessService(fakeProcessProvider{items: []domain.Process{{PID: 1, Name: "one"}}})
+	service.now = func() time.Time { return time.Unix(200, 0) }
+
+	result, err := service.ListProcessTable(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Data) != 1 || result.Data[0].Name != "one" {
+		t.Fatalf("rows = %#v, want the full list", result.Data)
+	}
+}

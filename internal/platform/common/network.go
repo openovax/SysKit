@@ -4,7 +4,9 @@ import (
 	"context"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
+	"time"
 
 	gnet "github.com/shirou/gopsutil/v4/net"
 
@@ -18,6 +20,7 @@ type connectionSource interface {
 
 type NetworkProvider struct {
 	source connectionSource
+	snap   connectionSnapshot
 }
 
 var _ ports.NetworkProvider = (*NetworkProvider)(nil)
@@ -147,7 +150,7 @@ func (p *NetworkProvider) connections(ctx context.Context) ([]gnet.ConnectionSta
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	stats, err := p.source.ConnectionsWithContext(ctx, "inet")
+	stats, err := p.snap.read(ctx, p.source)
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return nil, ctxErr
 	}
@@ -155,6 +158,72 @@ func (p *NetworkProvider) connections(ctx context.Context) ([]gnet.ConnectionSta
 		return nil, err
 	}
 	return stats, nil
+}
+
+// Sharing one reading of the socket table.
+//
+// The ports and the connections are two views of one enumeration, and on
+// macOS that enumeration is the expensive part of a scan: measured here at
+// about 120 ms for the whole machine, against 110 ms for 650 processes.
+// The overview asks for both at once, so without sharing it runs the
+// enumeration twice - once per view, in parallel, both paying the same cost
+// to read the same table - and a window that refreshes every second pays
+// that twice a second forever.
+//
+// One reading serves both when they are asked for within connectionTTL. The
+// period is short enough that a page refreshed once a second still sees the
+// sockets as they are now, and long enough to cover the two views of one
+// page, which are asked for together.
+
+// connectionTTL is how long one reading of the socket table serves.
+const connectionTTL = 250 * time.Millisecond
+
+type connectionSnapshot struct {
+	mu    sync.Mutex
+	at    time.Time
+	stats []gnet.ConnectionStat
+	err   error
+	// wait is closed when the reading in flight finishes, and is nil when
+	// there is none.
+	wait chan struct{}
+}
+
+// read returns a reading no older than connectionTTL, sharing one in-flight
+// enumeration with every other caller.
+func (s *connectionSnapshot) read(ctx context.Context, source connectionSource) ([]gnet.ConnectionStat, error) {
+	for {
+		s.mu.Lock()
+		if !s.at.IsZero() && time.Since(s.at) < connectionTTL {
+			stats, err := s.stats, s.err
+			s.mu.Unlock()
+			return stats, err
+		}
+		if s.wait != nil {
+			wait := s.wait
+			s.mu.Unlock()
+			select {
+			case <-wait:
+				// The reading that was in flight is now cached, or failed;
+				// the top of the loop answers from it.
+				continue
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
+		wait := make(chan struct{})
+		s.wait = wait
+		s.mu.Unlock()
+
+		stats, err := source.ConnectionsWithContext(ctx, "inet")
+
+		s.mu.Lock()
+		s.at = time.Now()
+		s.stats, s.err = stats, err
+		s.wait = nil
+		s.mu.Unlock()
+		close(wait)
+		return stats, err
+	}
 }
 
 func networkProtocol(stat gnet.ConnectionStat) string {

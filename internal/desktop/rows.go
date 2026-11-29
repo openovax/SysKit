@@ -52,9 +52,19 @@ type HandleRow struct {
 // ProcessRows returns the processes the search matches, sorted.
 func (m *Model) ProcessRows() []ProcessRow {
 	m.mu.Lock()
-	query := m.query()
-	order := m.processSort
 	rows := m.processes.Rows
+	m.mu.Unlock()
+	return m.ProcessRowsFrom(rows)
+}
+
+// ProcessRowsFrom returns the supplied processes the search matches, sorted
+// like the table. It is for a caller that collected them itself: the CSV
+// export reads command lines, which the periodic table list leaves out, so
+// it collects a full list and shows it the way the table is ordered.
+func (m *Model) ProcessRowsFrom(rows []domain.Process) []ProcessRow {
+	m.mu.Lock()
+	query := m.query()
+	order := m.processOrder()
 	m.mu.Unlock()
 
 	keyed := uniqueKeys(service.FilterProcesses(rows, query), processIdentity)
@@ -65,6 +75,12 @@ func (m *Model) ProcessRows() []ProcessRow {
 		case "name":
 			return a.Name < b.Name, true
 		case "cpu":
+			// Ties fall back to memory, so the default order reads the way
+			// a person ranks a machine: CPU first, and of two processes
+			// using as much CPU, the one holding more memory is heavier.
+			if a.CPUPercent == b.CPUPercent {
+				return a.MemoryRSS < b.MemoryRSS, true
+			}
 			return a.CPUPercent < b.CPUPercent, true
 		case "memory":
 			return a.MemoryRSS < b.MemoryRSS, true

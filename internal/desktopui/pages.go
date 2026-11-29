@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 
@@ -29,6 +30,13 @@ func (a *App) overviewPage(c *ui.Context, p palette) {
 		return
 	}
 	if section.State == desktop.StateLoading && !section.Loaded {
+		if a.narrow() {
+			ui.Column(c).Gap(metrics.Gap).Children(func() {
+				a.skeletonCards(c, p, 2)
+				a.skeletonCards(c, p, 2)
+			})
+			return
+		}
 		a.skeletonCards(c, p, 4)
 		return
 	}
@@ -36,92 +44,190 @@ func (a *App) overviewPage(c *ui.Context, p palette) {
 	data := section.Data
 	ui.Column(c).Gap(metrics.Gap).Children(func() {
 		// Four cards of one size: equal basis, one height, one line of
-		// label, one of value, one of detail.
-		ui.Row(c).Gap(metrics.Gap).Children(func() {
-			a.statCard(c, p, s.Overview.Processes, strconv.Itoa(data.Processes), "")
-			a.statCard(c, p, s.Overview.TCPPorts, strconv.Itoa(data.TCPPorts),
-				fmt.Sprintf("%d %s", data.ListeningPorts, s.Overview.Listening))
-			a.statCard(c, p, s.Overview.UDPPorts, strconv.Itoa(data.UDPPorts), "")
-			a.statCard(c, p, s.Overview.Connections,
-				strconv.Itoa(data.TCPConnections+data.UDPConnections),
-				fmt.Sprintf("%d tcp · %d udp", data.TCPConnections, data.UDPConnections))
-		})
+		// label, one of value, one of detail. A narrow window takes two
+		// rows of two, where four in a row would squeeze the values past
+		// their cards.
+		stats := [][3]string{
+			{s.Overview.Processes, strconv.Itoa(data.Processes), ""},
+			{s.Overview.TCPPorts, strconv.Itoa(data.TCPPorts),
+				fmt.Sprintf("%d %s", data.ListeningPorts, s.Overview.Listening)},
+			{s.Overview.UDPPorts, strconv.Itoa(data.UDPPorts), ""},
+			{s.Overview.Connections, strconv.Itoa(data.TCPConnections + data.UDPConnections),
+				fmt.Sprintf("%d tcp · %d udp", data.TCPConnections, data.UDPConnections)},
+		}
+		perRow := len(stats)
+		if a.narrow() {
+			perRow = 2
+		}
+		for i := 0; i < len(stats); i += perRow {
+			ui.Row(c).Gap(metrics.Gap).Children(func() {
+				for _, stat := range stats[i:min(i+perRow, len(stats))] {
+					a.statCard(c, p, stat[0], stat[1], stat[2])
+				}
+			})
+		}
 
+		// Network ranks applications where the platform reports
+		// per-process counters. Where it does not, the card keeps the
+		// machine-wide figures rather than showing nothing.
+		network := func() {
+			if len(data.TopNetworkApps) > 0 {
+				a.appCard(c, p, s.Overview.TopNetwork, networkRows(data.TopNetworkApps))
+			} else if data.Network.Measured {
+				a.networkCard(c, p, data.Network)
+			} else {
+				a.notMeasuredCard(c, p, s.Overview.NetworkTitle, s.Overview.NetworkNotMeasured)
+			}
+		}
 		// The rankings in two rows: what the machine computes with above,
 		// what it moves below. Reading them in one row of three made a
-		// comparison across unrelated measures.
+		// comparison across unrelated measures. A narrow window stacks
+		// them one card per row instead.
+		if a.narrow() {
+			ui.Row(c).Gap(metrics.Gap).AlignItems(ui.Stretch).Children(func() {
+				a.appCard(c, p, s.Overview.TopCPU, cpuRows(data.TopCPUApps))
+			})
+			ui.Row(c).Gap(metrics.Gap).AlignItems(ui.Stretch).Children(func() {
+				a.appCard(c, p, s.Overview.TopMemory, memoryRows(data.TopMemoryApps))
+			})
+			ui.Row(c).Gap(metrics.Gap).AlignItems(ui.Stretch).Children(func() {
+				a.appCard(c, p, s.Overview.TopDisk, diskRows(data.TopDiskApps))
+			})
+			ui.Row(c).Gap(metrics.Gap).AlignItems(ui.Stretch).Children(network)
+			return
+		}
 		ui.Row(c).Gap(metrics.Gap).AlignItems(ui.Stretch).Children(func() {
-			a.rankCard(c, p, s.Overview.TopCPU, data.TopCPUProcesses, rankCPU)
-			a.rankCard(c, p, s.Overview.TopMemory, data.TopMemoryProcesses, rankMemory)
+			a.appCard(c, p, s.Overview.TopCPU, cpuRows(data.TopCPUApps))
+			a.appCard(c, p, s.Overview.TopMemory, memoryRows(data.TopMemoryApps))
 		})
 		ui.Row(c).Gap(metrics.Gap).AlignItems(ui.Stretch).Children(func() {
-			a.rankCard(c, p, s.Overview.TopDisk, data.TopDiskProcesses, rankDisk)
-			// Per-process network counters are not available on every
-			// platform through a portable API, so this card reports that
-			// rather than showing a number it did not measure.
-			a.notMeasuredCard(c, p, s.Overview.TopNetwork, s.Overview.NetworkNotMeasured)
+			a.appCard(c, p, s.Overview.TopDisk, diskRows(data.TopDiskApps))
+			network()
 		})
 	})
 }
 
-// rankKind is what a ranking card measures, which decides how a row reads.
-type rankKind int
+// appRow is one line of an application card: the name a person copies, the
+// measures the card ranks by, how many processes the totals cover, and the
+// processes themselves, which the row's action ends.
+type appRow struct {
+	name, value string
+	processes   int
+	pids        []int32
+}
 
-const (
-	rankCPU rankKind = iota
-	rankMemory
-	rankDisk
-)
+// cpuRows ranks applications by the processor share of the processes they
+// run. A browser with twelve renderers reads as one line, which is the
+// application a person would close, not one renderer of it.
+func cpuRows(apps []domain.AppUsage) []appRow {
+	rows := make([]appRow, len(apps))
+	for i, app := range apps {
+		rows[i] = appRow{app.Name, fmt.Sprintf("%.1f%%", app.CPUPercent), app.Processes, app.PIDs}
+	}
+	return rows
+}
 
-// rankCard lists the processes a measure puts first.
+// memoryRows ranks applications by the resident memory of the processes
+// they run.
+func memoryRows(apps []domain.AppUsage) []appRow {
+	rows := make([]appRow, len(apps))
+	for i, app := range apps {
+		rows[i] = appRow{app.Name, formatBytes(app.MemoryRSS), app.Processes, app.PIDs}
+	}
+	return rows
+}
+
+func diskRows(apps []domain.AppIO) []appRow {
+	rows := make([]appRow, len(apps))
+	for i, app := range apps {
+		rows[i] = appRow{app.Name,
+			formatBytes(app.ReadBytes) + " ↓ " + formatBytes(app.WriteBytes) + " ↑", app.Processes, app.PIDs}
+	}
+	return rows
+}
+
+func networkRows(apps []domain.AppTraffic) []appRow {
+	rows := make([]appRow, len(apps))
+	for i, app := range apps {
+		rows[i] = appRow{app.Name,
+			formatBytes(app.RecvBytes) + " ↓ " + formatBytes(app.SendBytes) + " ↑", app.Processes, app.PIDs}
+	}
+	return rows
+}
+
+// appCard lists the applications a measure puts first. The name and its
+// copy button sit together at the start of the row: the button copies the
+// name a person reads, and hugs it instead of drifting to the row's edge.
 //
-// The cards share their row equally, whatever each holds: a card sized to
-// its content made a row of ragged widths.
-func (a *App) rankCard(c *ui.Context, p palette, title string, processes []domain.Process, kind rankKind) {
+// The card carries no caption of its own: what it ranks is said by its
+// title, and a line under every card telling a person the same thing four
+// times crowded the page.
+func (a *App) appCard(c *ui.Context, p palette, title string, rows []appRow) {
 	s := a.strings
 	ui.Column(c).Grow(1).Basis(0).Children(func() {
 		card(c, p, func() {
 			sectionTitle(c, p, title)
-			if len(processes) == 0 {
-				// Nothing to report for this measure, which is not the same
-				// as no memory being reported: say which it is.
+			if len(rows) == 0 {
 				caption(c, p, s.Overview.NothingRanked)
 				return
 			}
 			ui.Column(c).Gap(2).Children(func() {
-				for _, process := range processes {
+				for _, row := range rows {
 					ui.Row(c).Padding(6, 8).Gap(8).Radius(6).
 						AlignItems(ui.Center).Children(func() {
-						name := ui.Text(c, process.Name).FontSize(12).Grow(1).SingleLine()
-						// The whole name, and the PID to copy: a process row
-						// is read here to be acted on elsewhere.
-						a.hoverCard(c, p, name, "rank:"+title+":"+process.Name+":"+
-							strconv.FormatInt(int64(process.PID), 10), process.Name, process.Name)
-						a.copyButton(c, p, strconv.FormatInt(int64(process.PID), 10), s.Tables.PID)
-						ui.Text(c, a.measureValue(process, kind)).FontSize(11).
+						ui.Row(c).Grow(1).Gap(4).AlignItems(ui.Center).Children(func() {
+							name := ui.Text(c, row.name).FontSize(12).SingleLine()
+							if utf8.RuneCountInString(row.name) > tipAt {
+								name.Tooltip(row.name)
+							}
+							a.copyButton(c, p, row.name, s.Tables.Name)
+							// A summed total over several processes says
+							// how many: the name alone would not.
+							if row.processes > 1 {
+								ui.Text(c, "· "+strconv.Itoa(row.processes)).FontSize(10).
+									TextColor(p.muted()).SingleLine()
+							}
+						})
+						ui.Text(c, row.value).FontSize(11).
 							TextColor(p.muted()).Shrink(0)
+						a.rankingKill(c, p, row)
 					})
 				}
 			})
-		})
+		}).Grow(1)
 	})
 }
 
-// measureValue is what a ranked row reports: the numbers the ranking used,
-// formatted as a person reads them.
-func (a *App) measureValue(process domain.Process, kind rankKind) string {
-	if process.MetricsUnknown && (kind == rankCPU || kind == rankMemory) {
-		return "—"
+// rankingKill is the action at the end of a ranked row: it ends the
+// application's processes, after a confirmation that names them. One
+// process opens the single confirmation, several the group one that says
+// how many. A row with no PIDs - a total the platform could not attribute
+// to a process - offers no action it could not carry out.
+func (a *App) rankingKill(c *ui.Context, p palette, row appRow) {
+	if len(row.pids) == 0 {
+		return
 	}
-	switch kind {
-	case rankCPU:
-		return fmt.Sprintf("%.1f %%", process.CPUPercent)
-	case rankMemory:
-		return formatBytes(process.MemoryRSS)
-	case rankDisk:
-		return formatRate(process.DiskReadRate) + " ↓ " + formatRate(process.DiskWriteRate) + " ↑"
+	s := a.strings
+	hint := s.Details.KillHint
+	if len(row.pids) > 1 {
+		hint = s.Kill.GroupTitle
 	}
-	return ""
+	action := ui.Button(c, "").Label(s.Details.Kill+" "+row.name).
+		Description(hint).Padding(2, 4).Radius(5).Shrink(0)
+	if action.Clicked() {
+		pids := append([]int32(nil), row.pids...)
+		name := row.name
+		a.pending = append(a.pending, func() {
+			if len(pids) == 1 {
+				a.openKillPID(pids[0])
+			} else {
+				a.openKillGroup(name, pids)
+			}
+		})
+	}
+	action.Children(func() {
+		ui.Icon(c, iconStop).Size(11, 11).TextColor(p.danger())
+	})
 }
 
 // metricOrDash keeps a counter the platform withheld out of the table: a
@@ -140,7 +246,40 @@ func (a *App) notMeasuredCard(c *ui.Context, p palette, title, reason string) {
 		card(c, p, func() {
 			sectionTitle(c, p, title)
 			caption(c, p, reason)
-		})
+		}).Grow(1)
+	})
+}
+
+// networkCard shows the machine's own traffic: the rate since the last
+// collection on top, the totals since boot underneath.
+func (a *App) networkCard(c *ui.Context, p palette, network domain.NetworkStats) {
+	s := a.strings
+	ui.Column(c).Grow(1).Basis(0).Children(func() {
+		card(c, p, func() {
+			sectionTitle(c, p, s.Overview.NetworkTitle)
+			// The figures take the room a ranked list would, so that this
+			// card is the same size as the one beside it and the numbers sit
+			// in the middle of it rather than at the top of an empty box.
+			ui.Row(c).Grow(1).AlignItems(ui.Center).Gap(32).Children(func() {
+				a.networkFigure(c, p, s.Overview.NetworkRecv, "↓",
+					network.RecvRate, network.RateKnown, network.RecvBytes, s.Overview.NetworkSinceBoot)
+				a.networkFigure(c, p, s.Overview.NetworkSend, "↑",
+					network.SendRate, network.RateKnown, network.SendBytes, s.Overview.NetworkSinceBoot)
+			})
+			caption(c, p, s.Overview.NetworkNote)
+		}).Grow(1)
+	})
+}
+
+func (a *App) networkFigure(c *ui.Context, p palette, name, arrow string, rate float64, rateKnown bool, total uint64, since string) {
+	value := arrow + " —"
+	if rateKnown {
+		value = arrow + " " + formatRate(rate)
+	}
+	ui.Column(c).Gap(2).Children(func() {
+		ui.Text(c, name).FontSize(12).TextColor(p.muted()).SingleLine()
+		ui.Text(c, value).FontSize(20).Bold().SingleLine()
+		caption(c, p, formatBytes(total)+" "+since)
 	})
 }
 
@@ -223,44 +362,55 @@ func (a *App) processesPage(c *ui.Context, p palette) {
 	order := desktopSort(a.Model.ProcessSort())
 	a.processesTable.Sort = &order
 
-	columns := []ui.TableColumn{
-		{Title: s.Tables.PID, ID: "pid", Width: 96, Sortable: true},
-		{Title: s.Tables.PPID, ID: "ppid", Width: 70},
-		{Title: s.Tables.Name, ID: "name", Sortable: true},
-		{Title: s.Tables.CPU, ID: "cpu", Width: 78, Align: ui.End, Sortable: true},
-		{Title: s.Tables.Memory, ID: "memory", Width: 96, Align: ui.End, Sortable: true},
-		{Title: s.Tables.User, ID: "user", Width: 130},
-		{Title: s.Tables.Status, ID: "status", Width: 84},
-		// Ending a process is the action a process page is opened for half
-		// the time; the details panel had it, the table did not.
-		{Title: "", ID: "actions", Width: 88, Fixed: true},
+	// A narrow window keeps the columns the page is opened for: what the
+	// process is, what it costs and the action on it. The parent, the user
+	// and the state stay in the details card.
+	var columns []ui.TableColumn
+	var cells []func(row int)
+	add := func(column ui.TableColumn, cell func(row int)) {
+		columns = append(columns, column)
+		cells = append(cells, cell)
 	}
-	ui.Table(c, &a.processesTable, columns, len(rows), func(row, col int) {
+	add(ui.TableColumn{Title: s.Tables.PID, ID: "pid", Width: 96, Sortable: true}, func(row int) {
+		a.copyableText(c, p, strconv.FormatInt(int64(rows[row].Process.PID), 10), s.Tables.PID)
+	})
+	if !a.narrow() {
+		add(ui.TableColumn{Title: s.Tables.PPID, ID: "ppid", Width: 70}, func(row int) {
+			ui.Text(c, strconv.FormatInt(int64(rows[row].Process.PPID), 10)).SingleLine()
+		})
+	}
+	add(ui.TableColumn{Title: s.Tables.Name, ID: "name", Sortable: true}, func(row int) {
+		a.copyableText(c, p, rows[row].Process.Name, s.Tables.Name)
+	})
+	add(ui.TableColumn{Title: s.Tables.CPU, ID: "cpu", Width: 78, Align: ui.End, Sortable: true}, func(row int) {
 		process := rows[row].Process
-		switch col {
-		case 0:
-			a.copyableText(c, p, strconv.FormatInt(int64(process.PID), 10), s.Tables.PID)
-		case 1:
-			ui.Text(c, strconv.FormatInt(int64(process.PPID), 10)).SingleLine()
-		case 2:
-			a.copyableText(c, p, process.Name, s.Tables.Name)
-		case 3:
-			ui.Text(c, metricOrDash(process.MetricsUnknown, fmt.Sprintf("%.1f", process.CPUPercent))).SingleLine()
-		case 4:
-			ui.Text(c, metricOrDash(process.MetricsUnknown, formatBytes(process.MemoryRSS))).SingleLine()
-		case 5:
-			ui.Text(c, process.Username).SingleLine()
-		case 6:
+		ui.Text(c, metricOrDash(process.MetricsUnknown, fmt.Sprintf("%.1f", process.CPUPercent))).SingleLine()
+	})
+	add(ui.TableColumn{Title: s.Tables.Memory, ID: "memory", Width: 96, Align: ui.End, Sortable: true}, func(row int) {
+		process := rows[row].Process
+		ui.Text(c, metricOrDash(process.MetricsUnknown, formatBytes(process.MemoryRSS))).SingleLine()
+	})
+	if !a.narrow() {
+		add(ui.TableColumn{Title: s.Tables.User, ID: "user", Width: 130}, func(row int) {
+			ui.Text(c, rows[row].Process.Username).SingleLine()
+		})
+		add(ui.TableColumn{Title: s.Tables.Status, ID: "status", Width: 84}, func(row int) {
 			// The platform reports a state in its own words; the reader
 			// gets theirs.
-			ui.Text(c, s.ProcessStateName(process.Status)).SingleLine()
-		case 7:
-			if ui.Button(c, s.Details.Kill).FontSize(11).Radius(6).
-				Tooltip(s.Details.KillHint).Clicked() {
-				row := rows[row]
-				a.pending = append(a.pending, func() { a.openKill(row) })
-			}
+			ui.Text(c, s.ProcessStateName(rows[row].Process.Status)).SingleLine()
+		})
+	}
+	// Ending a process is the action a process page is opened for half the
+	// time; the details panel had it, the table did not.
+	add(ui.TableColumn{Title: s.Tables.Actions, ID: "actions", Width: 88, Fixed: true}, func(row int) {
+		if ui.Button(c, s.Details.Kill).FontSize(11).Radius(6).
+			Description(s.Details.KillHint).Clicked() {
+			row := rows[row]
+			a.pending = append(a.pending, func() { a.openKill(row) })
 		}
+	})
+	ui.Table(c, &a.processesTable, columns, len(rows), func(row, col int) {
+		cells[col](row)
 	}).Grow(1)
 
 	a.applyTableSort(desktop.KindProcesses, order, a.Model.ProcessSort())
@@ -284,9 +434,28 @@ func (a *App) processesPage(c *ui.Context, p palette) {
 	}
 }
 
+// detailFor returns a process as its full read reports it, and asks for
+// that read when the frame needs a field only it carries.
+//
+// The periodic table list leaves the command line and the thread count
+// out; the details card, the termination confirmation and the copy buttons
+// beside them show them. The ask happens once per list, so a frame drawn
+// before the answer lands does not ask again.
+func (a *App) detailFor(process domain.Process) domain.Process {
+	identity := processIdentityOf(process)
+	if full, ok := a.Model.ProcessDetail(identity); ok {
+		return full
+	}
+	if a.Model.NeedsProcessDetail(identity) && a.Controller != nil {
+		pid := identity
+		a.pending = append(a.pending, func() { a.Controller.RefreshProcessDetail(a.ctx, pid) })
+	}
+	return process
+}
+
 func (a *App) processDetails(c *ui.Context, p palette, chosen desktop.ProcessRow) {
 	s := a.strings
-	process := chosen.Process
+	process := a.detailFor(chosen.Process)
 	fields := [][2]string{
 		{s.Tables.PID, strconv.FormatInt(int64(process.PID), 10)},
 		{s.Details.ParentPID, strconv.FormatInt(int64(process.PPID), 10)},
@@ -305,7 +474,7 @@ func (a *App) processDetails(c *ui.Context, p palette, chosen desktop.ProcessRow
 			// The destructive action sits apart and opens a confirmation:
 			// it is never one click from a table row.
 			if ui.Button(c, s.Details.Kill).FontSize(12).Radius(metrics.ControlRadius).
-				Tooltip(s.Details.KillHint).Clicked() {
+				Description(s.Details.KillHint).Clicked() {
 				a.openKill(chosen)
 			}
 			if ui.Button(c, "").Label(s.Details.Hide).Tooltip(s.Details.Hide).
@@ -350,12 +519,20 @@ func (a *App) portsPage(c *ui.Context, p palette) {
 			service.FilterPortsByQuery(ports, service.ParseQuery(search)),
 			processes,
 		)
-		a.openFoldersOnce(tree)
+		// Groups start folded: the page opens on the applications that hold
+		// ports, and a person opens the one they want to read. Opening every
+		// group made the page a wall of rows, and closing one fought the
+		// next frame that reopened it.
+		// Only another set of rows, in another order, invalidates the rows
+		// the outline kept. A collection that updates values over the same
+		// keys - a port's state, a process's name - draws them anew without
+		// the walk, where bumping the generation for every refresh made the
+		// outline re-walk every open folder twice a tick.
+		if !a.portTreeCache.sameRows(tree) {
+			a.portsGeneration++
+			a.portsTree.Generation = a.portsGeneration
+		}
 		a.portTreeCache.store(tree, ports, processes, search)
-		// A new tree invalidates the rows the outline kept: its keys and the
-		// order of its children may both differ.
-		a.portsGeneration++
-		a.portsTree.Generation = a.portsGeneration
 	}
 
 	tree := a.portTreeCache.tree
@@ -385,41 +562,49 @@ func (a *App) portsPage(c *ui.Context, p palette) {
 		return keys
 	}
 
-	columns := []ui.TableColumn{
-		{Title: s.Tables.Name, ID: "name"},
-		{Title: s.Tables.Port, ID: "port", Width: 90, Align: ui.End},
-		{Title: s.Tables.Protocol, ID: "protocol", Width: 130},
-		{Title: s.Tables.State, ID: "state", Width: 100},
-		{Title: "", ID: "actions", Width: 112, Fixed: true},
+	// A narrow window keeps the program, its port and the action: the
+	// protocol and the state are details of a socket, not what the page is
+	// opened to find.
+	var columns []ui.TableColumn
+	var cells []func(key string)
+	add := func(column ui.TableColumn, cell func(key string)) {
+		columns = append(columns, column)
+		cells = append(cells, cell)
 	}
-	ui.OutlineTable(c, &a.portsTree, columns, roots, children, func(key string, col int) {
-		node, ok := byKey[key]
-		if !ok {
-			return
-		}
-		switch col {
-		case 0:
+	add(ui.TableColumn{Title: s.Tables.Name, ID: "name"}, func(key string) {
+		if node, ok := byKey[key]; ok {
 			a.portNameCell(c, p, node)
-		case 1:
-			if node.IsLeaf() {
-				port := strconv.FormatUint(uint64(node.Port.LocalPort), 10)
-				a.copyableText(c, p, port, s.Tables.Port)
-			}
-		case 2:
-			if node.IsLeaf() {
+		}
+	})
+	add(ui.TableColumn{Title: s.Tables.Port, ID: "port", Width: 90, Align: ui.End}, func(key string) {
+		if node, ok := byKey[key]; ok && node.IsLeaf() {
+			port := strconv.FormatUint(uint64(node.Port.LocalPort), 10)
+			a.copyableText(c, p, port, s.Tables.Port)
+		}
+	})
+	if !a.narrow() {
+		add(ui.TableColumn{Title: s.Tables.Protocol, ID: "protocol", Width: 130}, func(key string) {
+			if node, ok := byKey[key]; ok && node.IsLeaf() {
 				ui.Text(c, strings.ToUpper(node.Port.Protocol)).SingleLine()
 			}
-		case 3:
-			if node.IsLeaf() {
+		})
+		add(ui.TableColumn{Title: s.Tables.State, ID: "state", Width: 100}, func(key string) {
+			if node, ok := byKey[key]; ok && node.IsLeaf() {
 				ui.Text(c, node.Port.State).SingleLine()
 			}
-		case 4:
-			// Every level carries the action its own size calls for: a port's
-			// row ends the process holding it, a process's row ends that
-			// process, and an application's row ends all of its processes,
-			// after a confirmation that says how many.
+		})
+	}
+	// Every level carries the action its own size calls for: a port's row
+	// ends the process holding it, a process's row ends that process, and
+	// an application's row ends all of its processes, after a confirmation
+	// that says how many.
+	add(ui.TableColumn{Title: s.Tables.Actions, ID: "actions", Width: 112, Fixed: true}, func(key string) {
+		if node, ok := byKey[key]; ok {
 			a.portKillCell(c, p, node)
 		}
+	})
+	ui.OutlineTable(c, &a.portsTree, columns, roots, children, func(key string, col int) {
+		cells[col](key)
 	}).Grow(1)
 }
 
@@ -433,7 +618,7 @@ func (a *App) portKillCell(c *ui.Context, p palette, node service.PortNode) {
 		}
 		pid := node.Port.PID
 		if ui.Button(c, s.Details.Kill).FontSize(11).Radius(6).
-			Tooltip(s.Details.KillHint).Clicked() {
+			Description(s.Details.KillHint).Clicked() {
 			a.pending = append(a.pending, func() { a.openKillPID(pid) })
 		}
 	case service.NodeProcess:
@@ -442,7 +627,7 @@ func (a *App) portKillCell(c *ui.Context, p palette, node service.PortNode) {
 		}
 		pid := node.PID
 		if ui.Button(c, s.Details.Kill).FontSize(11).Radius(6).
-			Tooltip(s.Details.KillHint).Clicked() {
+			Description(s.Details.KillHint).Clicked() {
 			a.pending = append(a.pending, func() { a.openKillPID(pid) })
 		}
 	case service.NodeApplication:
@@ -451,7 +636,7 @@ func (a *App) portKillCell(c *ui.Context, p palette, node service.PortNode) {
 			return
 		}
 		if ui.Button(c, s.Kill.ConfirmAllShort).FontSize(11).Radius(6).
-			Tooltip(s.Kill.GroupTitle).Clicked() {
+			Description(s.Kill.GroupTitle).Clicked() {
 			label := nodeLabel(s, node)
 			a.pending = append(a.pending, func() { a.openKillGroup(label, pids) })
 		}
@@ -573,28 +758,6 @@ func portCount(s *i18n.Strings, count int) string {
 	return fmt.Sprintf("%d %s", count, noun)
 }
 
-// openFoldersOnce opens each group the first time it appears, and leaves it
-// alone afterwards.
-//
-// Opening every group on every frame made closing one impossible: the next
-// frame reopened it, which is why a click on a parent looked like nothing
-// happened. A key is opened once; whether it stays open is the person's.
-func (a *App) openFoldersOnce(tree service.PortTree) {
-	var walk func(nodes []service.PortNode)
-	walk = func(nodes []service.PortNode) {
-		for _, node := range nodes {
-			if node.Kind != service.NodePort {
-				if !a.openedGroups[node.Key] {
-					a.openedGroups[node.Key] = true
-					a.portsTree.Open.Add(node.Key)
-				}
-			}
-			walk(node.Children)
-		}
-	}
-	walk(tree.Roots)
-}
-
 // indexNodes flattens a tree into a lookup, so that building a row does not
 // search the tree it is drawing.
 func indexNodes(tree service.PortTree) map[string]service.PortNode {
@@ -630,31 +793,45 @@ func (a *App) networkPage(c *ui.Context, p palette) {
 	// Local and Remote both share the room left, so a listener with no
 	// remote endpoint does not leave one column holding all the empty
 	// space and the rest crammed at the right edge.
-	columns := []ui.TableColumn{
-		{Title: s.Tables.Protocol, ID: "protocol", Width: 90},
-		{Title: s.Tables.Local, ID: "local"},
-		{Title: s.Tables.Remote, ID: "remote"},
-		{Title: s.Tables.State, ID: "state", Width: 130},
-		{Title: s.Tables.PID, ID: "pid", Width: 84, Align: ui.End},
+	// The PID leads: a connection is acted on by its process - killed,
+	// traced, read for what else it holds - and the PID is the handle to it.
+	// It carries its own copy button, since pasting a PID into a terminal is
+	// the first thing a person does with it.
+	// The state is the first column to go in a narrow window: it is a word
+	// about a connection, where the endpoints are the connection itself.
+	var columns []ui.TableColumn
+	var cells []func(row int)
+	add := func(column ui.TableColumn, cell func(row int)) {
+		columns = append(columns, column)
+		cells = append(cells, cell)
+	}
+	add(ui.TableColumn{Title: s.Tables.PID, ID: "pid", Width: 110}, func(row int) {
+		pid := strconv.FormatInt(int64(rows[row].Connection.PID), 10)
+		ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, pid).SingleLine()
+			a.copyButton(c, p, pid, s.Tables.PID)
+		})
+	})
+	add(ui.TableColumn{Title: s.Tables.Protocol, ID: "protocol", Width: 90}, func(row int) {
+		ui.Text(c, rows[row].Connection.Protocol).SingleLine()
+	})
+	add(ui.TableColumn{Title: s.Tables.Local, ID: "local"}, func(row int) {
+		connection := rows[row].Connection
+		a.copyableText(c, p, formatEndpoint(connection.LocalAddr, connection.LocalPort), s.Tables.Local)
+	})
+	add(ui.TableColumn{Title: s.Tables.Remote, ID: "remote"}, func(row int) {
+		connection := rows[row].Connection
+		if address := formatEndpoint(connection.RemoteAddr, connection.RemotePort); address != "" {
+			a.copyableText(c, p, address, s.Tables.Remote)
+		}
+	})
+	if !a.narrow() {
+		add(ui.TableColumn{Title: s.Tables.State, ID: "state", Width: 130}, func(row int) {
+			ui.Text(c, rows[row].Connection.State).SingleLine()
+		})
 	}
 	ui.Table(c, &a.networkTable, columns, len(rows), func(row, col int) {
-		connection := rows[row].Connection
-		switch col {
-		case 0:
-			ui.Text(c, connection.Protocol).SingleLine()
-		case 1:
-			address := formatEndpoint(connection.LocalAddr, connection.LocalPort)
-			a.copyableText(c, p, address, s.Tables.Local)
-		case 2:
-			address := formatEndpoint(connection.RemoteAddr, connection.RemotePort)
-			if address != "" {
-				a.copyableText(c, p, address, s.Tables.Remote)
-			}
-		case 3:
-			ui.Text(c, connection.State).SingleLine()
-		case 4:
-			ui.Text(c, strconv.FormatInt(int64(connection.PID), 10)).SingleLine()
-		}
+		cells[col](row)
 	}).Grow(1)
 
 	if selected >= 0 && selected < len(rows) && rows[selected].Identity != a.Model.SelectedConnectionIdentity() {
@@ -743,7 +920,7 @@ func (a *App) filesTableForPage(c *ui.Context, p palette) {
 	s := a.strings
 	rows := a.Model.FileRows()
 	if len(rows) == 0 {
-		a.emptyForQuery(c, p, s.Pages.Files, a.Model.Files().Loaded, a.Model.Files().Complete)
+		a.emptyForQuery(c, p)
 		return
 	}
 
@@ -755,30 +932,36 @@ func (a *App) filesTableForPage(c *ui.Context, p palette) {
 	order := desktopSort(a.Model.FileSort())
 	a.filesTable.Sort = &order
 
-	columns := []ui.TableColumn{
-		{Title: s.Tables.PID, ID: "pid", Width: 96, Sortable: true},
-		{Title: s.Tables.Process, ID: "process", Width: 150, Sortable: true},
-		{Title: s.Tables.Path, ID: "path", Sortable: true},
-		{Title: s.Tables.FD, ID: "fd", Width: 64},
-		{Title: s.Tables.Access, ID: "access", Width: 90},
-		{Title: s.Tables.Lock, ID: "lock", Width: 90},
+	// Which process holds a path is the question; the access mode and the
+	// lock state are left out of a narrow window.
+	var columns []ui.TableColumn
+	var cells []func(row int)
+	add := func(column ui.TableColumn, cell func(row int)) {
+		columns = append(columns, column)
+		cells = append(cells, cell)
+	}
+	add(ui.TableColumn{Title: s.Tables.PID, ID: "pid", Width: 96, Sortable: true}, func(row int) {
+		a.copyableText(c, p, strconv.FormatInt(int64(rows[row].Owner.PID), 10), s.Tables.PID)
+	})
+	add(ui.TableColumn{Title: s.Tables.Process, ID: "process", Width: 150, Sortable: true}, func(row int) {
+		a.copyableText(c, p, rows[row].Owner.Process, s.Tables.Process)
+	})
+	add(ui.TableColumn{Title: s.Tables.Path, ID: "path", Sortable: true}, func(row int) {
+		a.copyableText(c, p, rows[row].Owner.Path, s.Tables.Path)
+	})
+	add(ui.TableColumn{Title: s.Tables.FD, ID: "fd", Width: 64}, func(row int) {
+		ui.Text(c, rows[row].Owner.FD).SingleLine()
+	})
+	if !a.narrow() {
+		add(ui.TableColumn{Title: s.Tables.Access, ID: "access", Width: 90}, func(row int) {
+			ui.Text(c, rows[row].Owner.Access).SingleLine()
+		})
+		add(ui.TableColumn{Title: s.Tables.Lock, ID: "lock", Width: 90}, func(row int) {
+			ui.Text(c, rows[row].Owner.LockState).SingleLine()
+		})
 	}
 	ui.Table(c, &a.filesTable, columns, len(rows), func(row, col int) {
-		owner := rows[row].Owner
-		switch col {
-		case 0:
-			a.copyableText(c, p, strconv.FormatInt(int64(owner.PID), 10), s.Tables.PID)
-		case 1:
-			a.copyableText(c, p, owner.Process, s.Tables.Process)
-		case 2:
-			a.copyableText(c, p, owner.Path, s.Tables.Path)
-		case 3:
-			ui.Text(c, owner.FD).SingleLine()
-		case 4:
-			ui.Text(c, owner.Access).SingleLine()
-		case 5:
-			ui.Text(c, owner.LockState).SingleLine()
-		}
+		cells[col](row)
 	}).Grow(1)
 
 	a.applyTableSort(desktop.KindFiles, order, a.Model.FileSort())
@@ -795,7 +978,7 @@ func (a *App) handlesTableForPage(c *ui.Context, p palette) {
 	s := a.strings
 	rows := a.Model.HandleRows()
 	if len(rows) == 0 {
-		a.emptyForQuery(c, p, s.Pages.Handles, a.Model.Handles().Loaded, a.Model.Handles().Complete)
+		a.emptyForQuery(c, p)
 		return
 	}
 
@@ -807,27 +990,33 @@ func (a *App) handlesTableForPage(c *ui.Context, p palette) {
 	order := desktopSort(a.Model.HandleSort())
 	a.handlesTable.Sort = &order
 
-	columns := []ui.TableColumn{
-		{Title: s.Tables.PID, ID: "pid", Width: 96, Sortable: true},
-		{Title: s.Tables.Process, ID: "process", Width: 150},
-		{Title: s.Tables.Type, ID: "type", Width: 110, Sortable: true},
-		{Title: s.Tables.ID, ID: "id", Width: 84},
-		{Title: s.Tables.Name, ID: "name", Sortable: true},
+	// A narrow window keeps the PID, the handle and its name: the process
+	// name and the handle type repeat down the rows.
+	var columns []ui.TableColumn
+	var cells []func(row int)
+	add := func(column ui.TableColumn, cell func(row int)) {
+		columns = append(columns, column)
+		cells = append(cells, cell)
 	}
+	add(ui.TableColumn{Title: s.Tables.PID, ID: "pid", Width: 96, Sortable: true}, func(row int) {
+		a.copyableText(c, p, strconv.FormatInt(int64(rows[row].Handle.PID), 10), s.Tables.PID)
+	})
+	if !a.narrow() {
+		add(ui.TableColumn{Title: s.Tables.Process, ID: "process", Width: 150}, func(row int) {
+			a.copyableText(c, p, rows[row].Handle.Process, s.Tables.Process)
+		})
+		add(ui.TableColumn{Title: s.Tables.Type, ID: "type", Width: 110, Sortable: true}, func(row int) {
+			ui.Text(c, rows[row].Handle.Type).SingleLine()
+		})
+	}
+	add(ui.TableColumn{Title: s.Tables.ID, ID: "id", Width: 84}, func(row int) {
+		a.copyableText(c, p, rows[row].Handle.HandleID, s.Tables.ID)
+	})
+	add(ui.TableColumn{Title: s.Tables.Name, ID: "name", Sortable: true}, func(row int) {
+		a.copyableText(c, p, rows[row].Handle.Name, s.Tables.Name)
+	})
 	ui.Table(c, &a.handlesTable, columns, len(rows), func(row, col int) {
-		handle := rows[row].Handle
-		switch col {
-		case 0:
-			a.copyableText(c, p, strconv.FormatInt(int64(handle.PID), 10), s.Tables.PID)
-		case 1:
-			a.copyableText(c, p, handle.Process, s.Tables.Process)
-		case 2:
-			ui.Text(c, handle.Type).SingleLine()
-		case 3:
-			a.copyableText(c, p, handle.HandleID, s.Tables.ID)
-		case 4:
-			a.copyableText(c, p, handle.Name, s.Tables.Name)
-		}
+		cells[col](row)
 	}).Grow(1)
 
 	a.applyTableSort(desktop.KindHandles, order, a.Model.HandleSort())
@@ -906,18 +1095,27 @@ func (a *App) skeletonRows(c *ui.Context, p palette) {
 	})
 }
 
-// emptyForQuery explains an empty answer to the Files or Handles question.
-func (a *App) emptyForQuery(c *ui.Context, p palette, what string, loaded, complete bool) {
+// emptyForQuery explains an empty answer to the Files or Handles question:
+// a question that has not been asked yet, one that failed, one the system
+// partly refused, and only then a question that really has no rows.
+func (a *App) emptyForQuery(c *ui.Context, p palette) {
 	s := a.strings
-	if a.pageState() == desktop.StateLoading && !loaded {
+	section := a.section()
+	if section.State == desktop.StateLoading && !section.Loaded {
 		a.skeletonRows(c, p)
 		return
 	}
-	if !loaded {
+	if section.State == desktop.StateFailed && !section.Loaded {
+		// The question ran and could not be answered. Saying "ask a
+		// question" here contradicted the failed pill beside the title.
+		a.emptyState(c, p, s.Empty.CouldNotAnswer, s.Empty.CouldNotAnswerHint)
+		return
+	}
+	if !section.Loaded {
 		a.emptyState(c, p, s.Empty.AskQuestion, s.Empty.AskQuestionHint)
 		return
 	}
-	if !complete {
+	if !section.Complete {
 		a.emptyState(c, p, s.Empty.Refused, s.Empty.RefusedHint)
 		return
 	}
@@ -953,6 +1151,10 @@ func (a *App) applyTableSort(kind desktop.Kind, asked ui.SortOrder, current desk
 	switch kind {
 	case desktop.KindProcesses:
 		a.Model.SortProcesses(asked.Column)
+		// The rows are in a new order, so the head of that order is what a
+		// person asked to see. Left where the header was clicked, the table
+		// stayed at a scroll offset that now pointed into the middle.
+		a.processesTable.ScrollTo(0, ui.Start)
 	case desktop.KindFiles:
 		a.Model.SortFiles(asked.Column)
 	case desktop.KindHandles:

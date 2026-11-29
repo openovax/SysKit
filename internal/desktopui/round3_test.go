@@ -24,14 +24,14 @@ func TestTheOverviewRanksCPUAndDiskAsWellAsMemory(t *testing.T) {
 			Complete: true,
 			Data: domain.Overview{
 				Processes: 3,
-				TopCPUProcesses: []domain.Process{
-					{PID: 30, Name: "node", CPUPercent: 92.5},
+				TopCPUApps: []domain.AppUsage{
+					{Name: "node", Processes: 2, CPUPercent: 92.5},
 				},
-				TopMemoryProcesses: []domain.Process{
-					{PID: 40, Name: "chrome", MemoryRSS: 900 << 20},
+				TopMemoryApps: []domain.AppUsage{
+					{Name: "Google Chrome", Processes: 6, MemoryRSS: 900 << 20},
 				},
-				TopDiskProcesses: []domain.Process{
-					{PID: 50, Name: "backup", DiskReadRate: 4 << 20, DiskWriteRate: 1 << 20},
+				TopDiskApps: []domain.AppIO{
+					{Name: "backup", Processes: 1, ReadBytes: 4 << 20, WriteBytes: 1 << 20},
 				},
 			},
 		},
@@ -43,14 +43,16 @@ func TestTheOverviewRanksCPUAndDiskAsWellAsMemory(t *testing.T) {
 	// Each ranking has its own heading and its own winner: that is what
 	// tells a person what the machine is busy with, not just how much
 	// memory it uses.
-	for _, want := range []string{"Busiest processors", "Largest resident sets", "Busiest disks", "92.5", "900.0 MiB"} {
+	for _, want := range []string{"Busiest processors", "Largest resident sets", "Most disk I/O", "92.5", "900.0 MiB", "4.0 MiB", "1.0 MiB"} {
 		if !strings.Contains(texts, want) {
 			t.Errorf("the overview does not show %q: %v", want, h.texts())
 		}
 	}
-	// Disk rates are reported as rates, per second.
-	if !strings.Contains(texts, "/s") {
-		t.Errorf("the disk ranking has no rate: %v", h.texts())
+	// The disk ranking reports cumulative totals, not a rate: a one-shot
+	// collection has no earlier sample to subtract, so a total is the only
+	// number it can honestly show.
+	if strings.Contains(texts, "/s") {
+		t.Errorf("the disk ranking shows a rate instead of a total: %v", h.texts())
 	}
 }
 
@@ -261,6 +263,49 @@ func TestThePortTreeIsNotRebuiltEveryFrame(t *testing.T) {
 	if h.app.portsTree.Generation != generation {
 		t.Errorf("the tree was rebuilt on %d frames, want none: the outline re-walked its rows",
 			h.app.portsTree.Generation-generation)
+	}
+}
+
+func TestARefreshWithTheSameRowsKeepsTheOutline(t *testing.T) {
+	// A refresh installs new slices even when nothing changed, and the page
+	// bumped the outline's generation for that, re-walking every open folder
+	// on every tick. Only another set of rows, in another order, invalidates
+	// the rows the outline kept.
+	h := newHarness(t, nil)
+	processes := []domain.Process{{PID: 10, Name: "server", Executable: "/usr/bin/server"}}
+	ports := []domain.Port{
+		{Protocol: "tcp", LocalPort: 3000, PID: 10},
+		{Protocol: "tcp", LocalPort: 3001, PID: 10},
+	}
+	h.app.Model.Apply(desktop.ProcessesLoadedEvent{
+		Gen: 1, Result: domain.Result[[]domain.Process]{Data: processes, Complete: true},
+	})
+	h.app.Model.Apply(desktop.PortsLoadedEvent{
+		Gen: 1, Result: domain.Result[[]domain.Port]{Data: ports, Complete: true},
+	})
+	h.app.Model.SetTab(desktop.TabPorts)
+	h.tester.Frame()
+	generation := h.app.portsTree.Generation
+
+	// A refresh answers with the same rows in fresh slices.
+	h.app.Model.Apply(desktop.ProcessesLoadedEvent{
+		Gen: 2, Result: domain.Result[[]domain.Process]{Data: append([]domain.Process(nil), processes...), Complete: true},
+	})
+	h.app.Model.Apply(desktop.PortsLoadedEvent{
+		Gen: 2, Result: domain.Result[[]domain.Port]{Data: append([]domain.Port(nil), ports...), Complete: true},
+	})
+	h.tester.Frame()
+	if h.app.portsTree.Generation != generation {
+		t.Error("an unchanged refresh rebuilt the outline's rows")
+	}
+
+	// A port that closes does change the rows, and the outline follows.
+	h.app.Model.Apply(desktop.PortsLoadedEvent{
+		Gen: 3, Result: domain.Result[[]domain.Port]{Data: ports[:1], Complete: true},
+	})
+	h.tester.Frame()
+	if h.app.portsTree.Generation == generation {
+		t.Error("a port disappeared and the outline kept its rows")
 	}
 }
 

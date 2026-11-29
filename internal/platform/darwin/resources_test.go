@@ -63,7 +63,7 @@ func TestDarwinProviderListsVNodeAndSocket(t *testing.T) {
 			{proc_fd: 4, proc_fdtype: proxFdTypeSocket},
 		},
 		vnodes: map[int32]vnodeFDInfoWithPath{
-			3: {pfi: procFileInfo{fi_openflags: 2}, pvip: vnodeInfoPath{Path: pathBuffer("/tmp/demo")}},
+			3: {pfi: procFileInfo{fi_openflags: 3}, pvip: vnodeInfoPath{Path: pathBuffer("/tmp/demo")}},
 		},
 	}
 	provider := newResourceProvider(lib, func(context.Context) ([]int32, error) { return []int32{7}, nil })
@@ -533,8 +533,8 @@ func TestDarwinProviderIdentityChangeSkipsPIDInWholeSystemScan(t *testing.T) {
 			10: {{proc_fd: 3, proc_fdtype: proxFdTypeVnode}},
 		},
 		vnodesByPID: map[int32]map[int32]vnodeFDInfoWithPath{
-			2:  {3: {pvip: vnodeInfoPath{Path: pathBuffer(target)}}},
-			10: {3: {pvip: vnodeInfoPath{Path: pathBuffer(target)}}},
+			2:  {3: {pfi: procFileInfo{fi_openflags: 1}, pvip: vnodeInfoPath{Path: pathBuffer(target)}}},
+			10: {3: {pfi: procFileInfo{fi_openflags: 1}, pvip: vnodeInfoPath{Path: pathBuffer(target)}}},
 		},
 	}
 	provider := newResourceProvider(lib, func(context.Context) ([]int32, error) { return []int32{10, 2}, nil })
@@ -673,9 +673,9 @@ func TestDarwinProviderFindFileOwnersMatchesSymlinkAndHardLink(t *testing.T) {
 			7:  {{proc_fd: 3, proc_fdtype: proxFdTypeVnode}},
 		},
 		vnodesByPID: map[int32]map[int32]vnodeFDInfoWithPath{
-			10: {10: {pfi: procFileInfo{fi_openflags: 2}, pvip: vnodeInfoPath{Path: pathBuffer(hardPath)}}},
-			2:  {2: {pvip: vnodeInfoPath{Path: pathBuffer(realPath)}}},
-			7:  {3: {pvip: vnodeInfoPath{Path: pathBuffer(otherPath)}}},
+			10: {10: {pfi: procFileInfo{fi_openflags: 3}, pvip: vnodeInfoPath{Path: pathBuffer(hardPath)}}},
+			2:  {2: {pfi: procFileInfo{fi_openflags: 1}, pvip: vnodeInfoPath{Path: pathBuffer(realPath)}}},
+			7:  {3: {pfi: procFileInfo{fi_openflags: 1}, pvip: vnodeInfoPath{Path: pathBuffer(otherPath)}}},
 		},
 	}
 	provider := newResourceProvider(lib, func(context.Context) ([]int32, error) { return []int32{10, 2, 7}, nil })
@@ -737,8 +737,8 @@ func TestDarwinProviderMissingQueryUsesCleanedAbsolutePath(t *testing.T) {
 			3: {{proc_fd: 3, proc_fdtype: proxFdTypeVnode}},
 		},
 		vnodesByPID: map[int32]map[int32]vnodeFDInfoWithPath{
-			2: {2: {pvip: vnodeInfoPath{Path: pathBuffer(candidate)}}},
-			3: {3: {pvip: vnodeInfoPath{Path: pathBuffer(other)}}},
+			2: {2: {pfi: procFileInfo{fi_openflags: 1}, pvip: vnodeInfoPath{Path: pathBuffer(candidate)}}},
+			3: {3: {pfi: procFileInfo{fi_openflags: 1}, pvip: vnodeInfoPath{Path: pathBuffer(other)}}},
 		},
 	}
 	provider := newResourceProvider(lib, func(context.Context) ([]int32, error) { return []int32{3, 2}, nil })
@@ -1118,6 +1118,27 @@ func writeDarwinTestFile(t *testing.T, path string) {
 
 func timeNowMinusSecond() time.Time {
 	return time.Now().Add(-time.Second)
+}
+
+func TestDarwinAccessNamesTheKernelAccessBits(t *testing.T) {
+	// libproc's fi_openflags carries FREAD/FWRITE, not the O_* values:
+	// a read-only descriptor is 1, not 0. Checked against lsof on a real
+	// machine, where a shell's `exec 3<file` read-only descriptor reports
+	// fi_openflags 1 and lsof's MODE column shows 3r.
+	tests := []struct {
+		flags uint32
+		want  string
+	}{
+		{0, ""},
+		{1, "read"},
+		{2, "write"},
+		{3, "read-write"},
+	}
+	for _, tt := range tests {
+		if got := darwinAccess(tt.flags); got != tt.want {
+			t.Errorf("darwinAccess(%d) = %q, want %q", tt.flags, got, tt.want)
+		}
+	}
 }
 
 type cancelOnSecondErrCheckContext struct {

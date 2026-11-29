@@ -83,18 +83,36 @@ func (c *Controller) SetTimeout(timeout time.Duration) {
 // The context is the app's: cancelling it, as when the window closes, stops
 // every collection in flight.
 func (c *Controller) Refresh(ctx context.Context, kind Kind) {
-	c.refresh(ctx, kind, FileQuery{}, "")
+	c.refresh(ctx, kind, FileQuery{}, "", "")
+}
+
+// RefreshProcesses collects the process table with the fields its columns
+// show.
+//
+// A search reads command lines, which the table's periodic scan leaves
+// out, so a page with search text asks for the whole list instead. The
+// text is the one the caller shows, not the one collected with: the rows
+// that land answer the question the person is typing.
+func (c *Controller) RefreshProcesses(ctx context.Context, search string) {
+	c.refresh(ctx, KindProcesses, FileQuery{}, "", search)
+}
+
+// RefreshProcessDetail reads one process in full, for the details card and
+// the termination confirmation: the command line and thread count the
+// table's list does not carry.
+func (c *Controller) RefreshProcessDetail(ctx context.Context, pid string) {
+	c.refresh(ctx, KindProcessDetail, FileQuery{}, pid, "")
 }
 
 // RefreshFiles collects the Files page's question: who owns a path, or
 // what a process holds open.
 func (c *Controller) RefreshFiles(ctx context.Context, query FileQuery) {
-	c.refresh(ctx, KindFiles, query, "")
+	c.refresh(ctx, KindFiles, query, "", "")
 }
 
 // RefreshHandles collects the handles of one process.
 func (c *Controller) RefreshHandles(ctx context.Context, pid string) {
-	c.refresh(ctx, KindHandles, FileQuery{}, pid)
+	c.refresh(ctx, KindHandles, FileQuery{}, pid, "")
 }
 
 // Cancel stops the collection of one kind, if one runs, and reports the
@@ -171,7 +189,7 @@ func (c *Controller) finish(kind Kind, generation uint64) {
 	delete(c.cancel, kind)
 }
 
-func (c *Controller) refresh(parent context.Context, kind Kind, file FileQuery, pid string) {
+func (c *Controller) refresh(parent context.Context, kind Kind, file FileQuery, pid, search string) {
 	if parent == nil {
 		parent = context.Background()
 	}
@@ -181,6 +199,15 @@ func (c *Controller) refresh(parent context.Context, kind Kind, file FileQuery, 
 
 	c.mu.Lock()
 	generation := c.supersedeLocked(kind)
+	// The ports collection reads the process list to name the port owners,
+	// so it supersedes the processes section too: the summary it carries is
+	// the newest answer, and an older full read of the page must not land
+	// after it. The generation orders that answer against the section's own
+	// collections.
+	processesGeneration := uint64(0)
+	if kind == KindPorts {
+		processesGeneration = c.supersedeLocked(KindProcesses)
+	}
 	timeout := c.timeout
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	c.cancel[kind] = cancel
@@ -192,7 +219,7 @@ func (c *Controller) refresh(parent context.Context, kind Kind, file FileQuery, 
 		defer c.finish(kind, generation)
 		defer cancel()
 
-		event := c.collect(ctx, kind, generation, file, pid)
+		event := c.collect(ctx, kind, generation, processesGeneration, file, pid, search)
 		if ctxErr := ctx.Err(); ctxErr != nil && !errors.Is(ctxErr, context.Canceled) {
 			// The deadline that ended the collection is the reason to
 			// report, even when the collector returned its own error.
@@ -201,13 +228,24 @@ func (c *Controller) refresh(parent context.Context, kind Kind, file FileQuery, 
 		if !c.current(kind, generation) {
 			return
 		}
+		if ports, ok := event.(PortsLoadedEvent); ok && ports.Processes != nil {
+			if !c.current(KindProcesses, ports.ProcessesGen) {
+				// A newer processes collection answered while this one ran;
+				// the ports still apply, the older summary does not.
+				ports.Processes = nil
+				event = ports
+			}
+		}
 		c.publish(event)
 	}()
 }
 
 // collect asks the services for one kind and returns the event to publish.
-// It never returns nil.
-func (c *Controller) collect(ctx context.Context, kind Kind, generation uint64, file FileQuery, pid string) Event {
+// It never returns nil. processesGeneration orders the process summary the
+// ports collection carries; it is zero for every other kind. search is the
+// process page's search text, which decides whether the list has to carry
+// command lines.
+func (c *Controller) collect(ctx context.Context, kind Kind, generation, processesGeneration uint64, file FileQuery, pid, search string) Event {
 	switch kind {
 	case KindOverview:
 		result, err := c.services.Overview.Overview(ctx)
@@ -217,18 +255,40 @@ func (c *Controller) collect(ctx context.Context, kind Kind, generation uint64, 
 		return OverviewLoadedEvent{Gen: generation, Result: result}
 
 	case KindProcesses:
-		result, err := c.services.Processes.ListProcesses(ctx)
+		read := c.services.Processes.ListProcessTable
+		if strings.TrimSpace(search) != "" {
+			// A search matches the command line, which the table's scan
+			// leaves out: a page with text asks for the whole list.
+			read = c.services.Processes.ListProcesses
+		}
+		result, err := read(ctx)
 		if err != nil {
 			return c.failure(kind, generation, err)
 		}
 		return ProcessesLoadedEvent{Gen: generation, Result: result}
 
-	case KindPorts:
-		result, err := c.services.Network.ListPorts(ctx)
+	case KindProcessDetail:
+		parsed, parseErr := parsePID(pid)
+		if parseErr != nil {
+			return FailedEvent{What: kind, Gen: generation, Err: parseErr}
+		}
+		result, err := c.services.Processes.GetProcess(ctx, parsed)
 		if err != nil {
 			return c.failure(kind, generation, err)
 		}
-		return PortsLoadedEvent{Gen: generation, Result: result}
+		return ProcessDetailLoadedEvent{Gen: generation, Result: result}
+
+	case KindPorts:
+		both, err := c.services.Network.ListPortsWithProcesses(ctx)
+		if err != nil {
+			return c.failure(kind, generation, err)
+		}
+		return PortsLoadedEvent{
+			Gen:          generation,
+			Result:       both.Ports,
+			Processes:    both.Processes,
+			ProcessesGen: processesGeneration,
+		}
 
 	case KindConnections:
 		result, err := c.services.Network.ListConnections(ctx)

@@ -4,8 +4,11 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/ui"
 
 	"syskit/internal/desktop"
 	"syskit/internal/domain"
@@ -61,7 +64,33 @@ func overviewResult() domain.Result[domain.Overview] {
 		Platform: "darwin", Arch: "arm64",
 		Processes: 711, TCPPorts: 26, ListeningPorts: 26, UDPPorts: 20,
 		TCPConnections: 117, UDPConnections: 20,
-		TopMemoryProcesses: processesResult().Data[:3],
+		TopCPUApps: []domain.AppUsage{
+			{Name: "Google Chrome", Processes: 12, CPUPercent: 42.8, MemoryRSS: 2600 << 20, PIDs: []int32{40}},
+			{Name: "node", Processes: 3, CPUPercent: 18.4, MemoryRSS: 900 << 20, PIDs: []int32{30}},
+			{Name: "mds_stores", Processes: 1, CPUPercent: 6.2, MemoryRSS: 90 << 20, PIDs: []int32{50}},
+		},
+		TopMemoryApps: []domain.AppUsage{
+			{Name: "Google Chrome", Processes: 12, CPUPercent: 42.8, MemoryRSS: 2600 << 20, PIDs: []int32{40}},
+			{Name: "postgres", Processes: 6, CPUPercent: 2.1, MemoryRSS: 1200 << 20, PIDs: []int32{20}},
+			{Name: "node", Processes: 3, CPUPercent: 18.4, MemoryRSS: 900 << 20, PIDs: []int32{30}},
+		},
+		TopDiskApps: []domain.AppIO{
+			{Name: "mds_stores", Processes: 1, ReadBytes: 4300 << 20, WriteBytes: 1150 << 20, PIDs: []int32{50}},
+			{Name: "postgres", Processes: 2, ReadBytes: 950 << 20, WriteBytes: 2200 << 20, PIDs: []int32{20}},
+			{Name: "node", Processes: 1, ReadBytes: 120 << 20, WriteBytes: 40 << 20, PIDs: []int32{30}},
+		},
+		TopNetworkApps: []domain.AppTraffic{
+			{Name: "Google Chrome", Processes: 9, RecvBytes: 120 << 20, SendBytes: 8 << 20, PIDs: []int32{40}},
+			{Name: "mds_stores", Processes: 1, RecvBytes: 4 << 20, SendBytes: 2 << 20, PIDs: []int32{50}},
+		},
+		Network: domain.NetworkStats{
+			Measured:  true,
+			RateKnown: true,
+			RecvRate:  1.4 * (1 << 20),
+			SendRate:  240 * (1 << 10),
+			RecvBytes: 7 << 30,
+			SendBytes: 2 << 30,
+		},
 	}}
 }
 
@@ -82,6 +111,14 @@ func TestRenderScreenshots(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}
+	// SYSKIT_SCREENSHOTS_WIDTH draws the window at another width, which is
+	// how the narrow layout is looked at beside the roomy one.
+	width := 1280
+	if value := os.Getenv("SYSKIT_SCREENSHOTS_WIDTH"); value != "" {
+		if parsed, err := strconv.Atoi(value); err == nil && parsed > 0 {
+			width = parsed
+		}
+	}
 
 	for _, tab := range []desktop.Tab{
 		desktop.TabOverview, desktop.TabProcesses, desktop.TabPorts,
@@ -93,6 +130,9 @@ func TestRenderScreenshots(t *testing.T) {
 				h.app.Model.SetTab(tab)
 				h.app.setLanguage(language)
 			})
+			if width != 1280 {
+				h.tester = ui.NewTester(h.app.View, width, 900)
+			}
 			// Fill every page a screenshot can show, so that the image has
 			// rows in it rather than an empty state.
 			h.app.Model.Apply(desktop.ProcessesLoadedEvent{Gen: 1, Result: processesResult()})
@@ -108,6 +148,9 @@ func TestRenderScreenshots(t *testing.T) {
 
 			image := h.tester.Image()
 			name := tab.ID()
+			if width != 1280 {
+				name += "-" + strconv.Itoa(width)
+			}
 			if language != i18n.English {
 				name += "-" + string(language)
 			}

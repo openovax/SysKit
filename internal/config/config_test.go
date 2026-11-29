@@ -201,8 +201,8 @@ func TestSaveWritesADurationPeopleCanRead(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read: %v", err)
 	}
-	if !strings.Contains(string(data), "refresh_interval: 1s") {
-		t.Errorf("file does not say \"1s\":\n%s", data)
+	if !strings.Contains(string(data), "refresh_interval: 2s") {
+		t.Errorf("file does not say \"2s\":\n%s", data)
 	}
 }
 

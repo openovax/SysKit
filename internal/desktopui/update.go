@@ -6,11 +6,14 @@ import (
 
 // Checking for updates, and what the answer looks like.
 //
-// It is a dialog rather than a banner for one reason: the answer is about
-// the whole app, not about the page behind it, and it has to be dismissible
-// without touching anything else. This build has no release source, so the
-// dialog says that instead of pretending to check — a button that appears
-// to work and quietly does nothing is the worst of the three options.
+// The answer is about the whole app, not about the page behind it, and it
+// has to be dismissible without touching anything else. From the settings
+// page it is a dialog over the window, which is already in front; from the
+// tray it is a card of its own, because bringing the window forward to show
+// a dialog would take the focus the person did not ask to give. This build
+// has no release source, so both say that instead of pretending to check — a
+// button that appears to work and quietly does nothing is the worst of the
+// options.
 
 // updateState is what the update dialog is showing.
 type updateState struct {
@@ -27,14 +30,15 @@ type updateState struct {
 	available string
 }
 
-// openUpdates shows the update dialog and asks the release source.
+// OpenUpdates shows the answer and asks the release source.
 //
-// The answer arrives later, so the dialog opens at once saying it is
-// checking: the person sees their click was taken even when the network is
-// slow.
+// The answer arrives later, so it opens at once saying it is checking: the
+// person sees their click was taken even when the network is slow. Where the
+// answer is drawn is the caller's: the settings page shows the window's
+// dialog, and the tray its own card.
 func (a *App) OpenUpdates() { a.openUpdates() }
 
-// openUpdates shows the update dialog and asks the release source.
+// openUpdates asks the release source and records the answer.
 func (a *App) openUpdates() {
 	a.updates.open = true
 	a.updates.available = ""
@@ -49,8 +53,12 @@ func (a *App) openUpdates() {
 		// A build with no release source says so rather than reporting "up
 		// to date", which would be a claim it cannot make.
 		a.updates.checkErr = errNoUpdateSource
+		a.updatesChanged()
 		return
 	}
+	// The state says "checking" before the ask, so a card opened for this
+	// check shows it from its first frame.
+	a.updatesChanged()
 
 	go func() {
 		release, err := fetchRelease(a.ctx, source)
@@ -59,12 +67,14 @@ func (a *App) openUpdates() {
 			a.updates.checking = false
 			if err != nil {
 				a.updates.checkErr = err
+				a.updatesChanged()
 				return
 			}
 			a.updates.latest = release.Version
 			if newerThan(release.Version, version) {
 				a.updates.available = release.Version
 			}
+			a.updatesChanged()
 		}
 		if window == nil {
 			a.viewMu.Lock()
@@ -74,6 +84,14 @@ func (a *App) openUpdates() {
 		}
 		window.Update(apply)
 	}()
+}
+
+// updatesChanged tells a window outside this one that the answer changed.
+// Both callers run on the UI thread or hold viewMu.
+func (a *App) updatesChanged() {
+	if a.OnUpdatesChanged != nil {
+		a.OnUpdatesChanged()
+	}
 }
 
 // closeUpdates dismisses it.
@@ -89,7 +107,7 @@ func (a *App) closeUpdates() {
 //
 //	go build -ldflags "-X ...desktopui.updateSource=https://example.com/syskit/latest.json"
 //
-// Without one, the dialog says so. A simulate flag in the app would be
+// Without one, the answer says so. A simulate flag in the app would be
 // worse than an honest absence: it would ship a button that claims to
 // check and never does.
 var updateSource = ""
@@ -111,53 +129,89 @@ var errNoUpdateSource error = noUpdateSourceError{}
 
 // updateModal shows the update answer as MyGo's own modal.
 func (a *App) updateModal(c *ui.Context, p palette) {
-	s := a.strings
 	open := a.updates.open
 	ui.Modal(c, &open, func() {
-		ui.Column(c).Width(420).Gap(14).Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, iconInfo).Size(16, 16).TextColor(p.muted())
-				ui.Text(c, s.Settings.UpdateTitle).FontSize(16).Bold()
-			})
-
-			version := a.Version
-			if version == "" {
-				version = "dev"
-			}
-			a.updateRow(c, p, s.Settings.UpdateCurrent, version)
-
-			switch {
-			case a.updates.checking:
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Spinner(c).Size(14, 14)
-					ui.Text(c, s.Chrome.Loading).FontSize(12).TextColor(p.muted())
-				})
-			case a.updates.checkErr != nil:
-				if a.updates.checkErr == errNoUpdateSource {
-					ui.Text(c, s.Settings.NoUpdateSource).FontSize(12).TextColor(p.warning())
-				} else {
-					ui.Text(c, a.updates.checkErr.Error()).FontSize(12).TextColor(p.warning())
-				}
-				caption(c, p, s.Settings.UpdateCheckHint)
-			case a.updates.available != "":
-				a.updateRow(c, p, s.Settings.UpdateLatest, a.updates.available)
-				ui.Text(c, s.Settings.UpdateAvailable).FontSize(12).TextColor(p.accent())
-			default:
-				ui.Text(c, s.Settings.UpdateNone).FontSize(12).TextColor(p.muted())
-			}
-
-			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-				if ui.PrimaryButton(c, s.Common.Close).FontSize(12).
-					Radius(metrics.ControlRadius).Clicked() {
-					a.closeUpdates()
-				}
-			})
+		ui.Column(c).Width(420).MaxWidthPercent(modalWidthPercent).Gap(14).Children(func() {
+			a.updateAnswer(c, p, a.closeUpdates)
 		})
 	})
 	// Escape and a click outside close it.
 	if !open {
 		a.closeUpdates()
 	}
+}
+
+// UpdateCard draws the update answer as the tray's card, a window of its own
+// in the middle of the screen: the window the rest of the app draws in stays
+// hidden, so that checking from the tray does not bring it forward.
+//
+// The card fills the window, which is transparent: the corners and the
+// shadow belong to the card, on platforms where the window itself is not cut
+// to them.
+func (a *App) UpdateCard(c *ui.Context) {
+	// The card reads the answer a background check may write when there is
+	// no window to marshal through, as View does.
+	a.viewMu.Lock()
+	defer a.viewMu.Unlock()
+
+	p := newPalette(c.Theme())
+	ui.Column(c).Fill().
+		Padding(metrics.CardPadding).
+		Gap(metrics.Gap).
+		Radius(metrics.CardRadius).
+		Background(p.surface()).
+		Border(1, p.hairline()).
+		Children(func() {
+			a.updateAnswer(c, p, func() {
+				a.closeUpdates()
+				if a.OnUpdateCardClose != nil {
+					a.OnUpdateCardClose()
+				}
+			})
+		})
+}
+
+// updateAnswer is the state of the check and the button that dismisses it,
+// drawn either in the window's dialog or on the tray's card.
+func (a *App) updateAnswer(c *ui.Context, p palette, close func()) {
+	s := a.strings
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Icon(c, iconInfo).Size(16, 16).TextColor(p.muted())
+		ui.Text(c, s.Settings.UpdateTitle).FontSize(16).Bold()
+	})
+
+	version := a.Version
+	if version == "" {
+		version = "dev"
+	}
+	a.updateRow(c, p, s.Settings.UpdateCurrent, version)
+
+	switch {
+	case a.updates.checking:
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Spinner(c).Size(14, 14)
+			ui.Text(c, s.Chrome.Loading).FontSize(12).TextColor(p.muted())
+		})
+	case a.updates.checkErr != nil:
+		if a.updates.checkErr == errNoUpdateSource {
+			ui.Text(c, s.Settings.NoUpdateSource).FontSize(12).TextColor(p.warning())
+		} else {
+			ui.Text(c, a.updates.checkErr.Error()).FontSize(12).TextColor(p.warning())
+		}
+		caption(c, p, s.Settings.UpdateCheckHint)
+	case a.updates.available != "":
+		a.updateRow(c, p, s.Settings.UpdateLatest, a.updates.available)
+		ui.Text(c, s.Settings.UpdateAvailable).FontSize(12).TextColor(p.accent())
+	default:
+		ui.Text(c, s.Settings.UpdateNone).FontSize(12).TextColor(p.muted())
+	}
+
+	ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
+		if ui.PrimaryButton(c, s.Common.Close).FontSize(12).
+			Radius(metrics.ControlRadius).Clicked() {
+			close()
+		}
+	})
 }
 
 // updateRow is one labelled fact in the dialog.

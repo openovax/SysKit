@@ -7,155 +7,123 @@ import (
 	"syskit/internal/desktop"
 )
 
-// Auto-refresh has to actually collect. A switch that turns on and then
+// Live refresh has to actually collect. A switch that turns on and then
 // leaves a stale timestamp is worse than no switch: it tells a person the
 // numbers are current when they are not.
+//
+// The period belongs to the app's own timer, not to frames: a frame comes
+// only when something asks for one - a pointer move, a click - so a period
+// counted in frames followed the pointer instead of the clock. What the
+// tests below drive by hand is one tick, the same call the timer makes.
 
-func TestAutoRefreshCollectsOnItsInterval(t *testing.T) {
+func TestLiveRefreshRunsOnItsOwnClock(t *testing.T) {
 	h := newHarness(t, nil)
+	t.Cleanup(h.app.Close)
 	h.app.Model.SetTab(desktop.TabProcesses)
+	h.app.Model.SetAutoRefresh(true)
+	h.app.Model.SetRefreshInterval(20 * time.Millisecond)
 	h.app.Refresh()
 	h.settle(t)
 
-	h.system.mu.Lock()
-	before := h.system.processCalls
-	h.system.mu.Unlock()
-
-	h.app.Model.SetAutoRefresh(true)
-	h.tester.Frame()
-
-	// Three periods, each one frame: the view asks for the next frame
-	// itself, which is what the window does between inputs.
-	for i := 0; i < 3; i++ {
-		h.tester.Advance(desktop.DefaultRefreshInterval)
-		h.settle(t)
-	}
-
-	h.system.mu.Lock()
-	after := h.system.processCalls
-	h.system.mu.Unlock()
-	if after <= before {
-		t.Errorf("%d process scans after three auto-refresh periods, want more than %d: "+
-			"the switch is on but nothing is collected", after, before)
+	before := h.system.processScanCount()
+	h.app.StartRefresh()
+	// No frame is drawn from here on: only the app's timer runs, which is
+	// the shape of a window nobody is touching.
+	if !waitForProcessCalls(h, before+1, 2*time.Second) {
+		t.Fatal("the timer never collected, with no frame to drive it")
 	}
 }
 
-func TestAutoRefreshStopsWhenTurnedOff(t *testing.T) {
+func TestLiveRefreshStopsWhenTurnedOff(t *testing.T) {
 	h := newHarness(t, nil)
 	h.app.Model.SetTab(desktop.TabProcesses)
 	h.app.Model.SetAutoRefresh(true)
-	h.tester.Frame()
-	h.tester.Advance(desktop.DefaultRefreshInterval)
-	h.settle(t)
+	h.tick(t)
 
 	h.app.Model.SetAutoRefresh(false)
-	h.tester.Frame()
-
-	h.system.mu.Lock()
-	before := h.system.processCalls
-	h.system.mu.Unlock()
-
+	before := h.system.processScanCount()
 	for i := 0; i < 3; i++ {
-		h.tester.Advance(desktop.DefaultRefreshInterval)
-		h.tester.Frame()
+		h.tick(t)
 	}
-
-	h.system.mu.Lock()
-	after := h.system.processCalls
-	h.system.mu.Unlock()
-	if after != before {
-		t.Errorf("%d scans after auto-refresh was turned off, want none", after-before)
+	if got := h.system.processScanCount(); got != before {
+		t.Errorf("%d scans after live refresh was turned off, want none", got-before)
 	}
 }
 
-func TestAutoRefreshAsksNothingOfAPageWithNoQuestion(t *testing.T) {
+func TestLiveRefreshAsksNothingOfAPageWithNoQuestion(t *testing.T) {
 	h := newHarness(t, nil)
-	// The Files page has nothing to collect until a path is entered, so
-	// auto-refresh must not redraw the window twice a second to do
-	// nothing.
+	// The Files page has nothing to collect until a path is entered, so a
+	// tick must not ask it anything.
 	h.app.Model.SetTab(desktop.TabFiles)
 	h.app.Model.SetAutoRefresh(true)
-	h.tester.Frame()
-	h.tester.Advance(desktop.DefaultRefreshInterval)
-	h.settle(t)
+	h.tick(t)
+	h.tick(t)
 
 	h.system.mu.Lock()
-	calls := h.system.fileCalls
+	got := h.system.fileCalls
 	h.system.mu.Unlock()
-	if calls != 0 {
-		t.Errorf("%d file scans without a path, want none", calls)
+	if got != 0 {
+		t.Errorf("%d file scans without a path, want none", got)
 	}
 	if h.tester.FramePending() {
 		t.Error("a page with no question keeps asking for frames")
 	}
 }
 
-func TestAutoRefreshKeepsItsCadenceWhenOtherFramesComeIn(t *testing.T) {
-	// A search keystroke draws a frame; that must not reset the period,
-	// or a person typing would push the next collection out forever.
+func TestLiveRefreshSkipsACollectionStillInFlight(t *testing.T) {
+	// A scan that outlasts the period must not stack: a pile of scans is the
+	// load the tool measures.
 	h := newHarness(t, nil)
 	h.app.Model.SetTab(desktop.TabProcesses)
 	h.app.Model.SetAutoRefresh(true)
+	h.app.Model.Apply(desktop.StartedEvent{What: desktop.KindProcesses, Gen: 1})
 	h.tester.Frame()
 
-	h.tester.Advance(time.Second)
-	h.app.Model.SetSearch("l")
-	h.tester.Frame()
-
-	h.system.mu.Lock()
-	before := h.system.processCalls
-	h.system.mu.Unlock()
-
-	h.tester.Advance(desktop.DefaultRefreshInterval)
-	h.settle(t)
-
-	h.system.mu.Lock()
-	after := h.system.processCalls
-	h.system.mu.Unlock()
-	if after <= before {
-		t.Errorf("%d scans after the period elapsed, want at least one: an "+
-			"unrelated frame pushed the collection out", after-before)
+	before := h.system.processScanCount()
+	h.app.refreshTick()
+	if got := h.system.processScanCount(); got != before {
+		t.Errorf("%d scans while one was in flight, want none", got-before)
 	}
 }
 
-// TestAutoRefreshSurvivesAFrameBeforeItsPeriod is the fault a person meets
-// by clicking: every click, hover and pointer move draws a frame, and a
-// frame that arrived before the period was up used to leave the chain
-// unarmed. Nothing asked for a frame after that, so the table stopped
-// collecting for the rest of the session and the timestamp froze while the
-// switch still read "live".
-//
-// The check moves the clock and draws nothing itself: only a frame the view
-// asked for can collect, which is exactly what a window has to rely on.
-func TestAutoRefreshSurvivesAFrameBeforeItsPeriod(t *testing.T) {
+// TestFramesDoNotCollect is the report: moving the pointer across the window
+// draws frames, and those frames used to collect. Only the clock collects
+// now, so a page that is being looked at is not scanned faster when the
+// pointer moves.
+func TestFramesDoNotCollect(t *testing.T) {
 	h := newHarness(t, nil)
 	h.app.Model.SetTab(desktop.TabProcesses)
 	h.app.Model.SetAutoRefresh(true)
-	h.tester.SetWindowHidden(false)
-	h.tester.SetWindowActive(true)
-	h.app.Refresh()
-	h.settle(t)
+	h.app.Model.SetRefreshInterval(time.Second)
+	h.tick(t)
 
-	// An early frame, as a click draws one: less than a whole period since
-	// the last collection, so this frame must not collect, and it must
-	// leave the next one asked for.
-	h.tester.Advance(desktop.DefaultRefreshInterval / 4)
-	h.tester.Frame()
+	before := h.system.processScanCount()
+	for i := 0; i < 8; i++ {
+		h.tester.Move(float32(60*i), 40)
+		h.tester.Frame()
+	}
+	if got := h.system.processScanCount(); got != before {
+		t.Errorf("%d scans from pointer-driven frames, want none", got-before)
+	}
 
-	h.system.mu.Lock()
-	before := h.system.processCalls
-	h.system.mu.Unlock()
+	h.tick(t)
+	if got := h.system.processScanCount(); got <= before {
+		t.Errorf("%d scans after a tick, want more than %d", got, before)
+	}
+}
 
-	// Nothing is drawn by hand here. If the early frame armed no timer, the
-	// clock moves and no frame follows.
-	h.tester.Advance(desktop.DefaultRefreshInterval)
-	h.settle(t)
-
-	h.system.mu.Lock()
-	after := h.system.processCalls
-	h.system.mu.Unlock()
-	if after <= before {
-		t.Errorf("%d process scans after the period, want more than %d: an early "+
-			"frame ended the refresh chain", after, before)
+// waitForProcessCalls waits for the fake system to be scanned want times
+// without drawing a frame: the collection runs on its own goroutine, so it
+// arrives a moment after the timer that asked for it.
+func waitForProcessCalls(h *harness, want int, timeout time.Duration) bool {
+	deadline := time.Now().Add(timeout)
+	for {
+		if h.system.processScanCount() >= want {
+			return true
+		}
+		if time.Now().After(deadline) {
+			return false
+		}
+		time.Sleep(2 * time.Millisecond)
 	}
 }

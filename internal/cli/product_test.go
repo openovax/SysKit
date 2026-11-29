@@ -145,6 +145,29 @@ func TestOverviewSurvivesAFailingSection(t *testing.T) {
 	}
 }
 
+func TestOverviewReportsApplicationsForDiskAndNetwork(t *testing.T) {
+	system := &fakeSystem{
+		processes: []domain.Process{
+			{PID: 10, Name: "Google Chrome", Executable: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", DiskReadBytes: 1 << 20},
+			{PID: 11, Name: "Google Chrome Helper", Executable: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome Helper", DiskReadBytes: 2 << 20},
+			{PID: 20, Name: "node", Executable: "/usr/local/bin/node", DiskWriteBytes: 1 << 20},
+		},
+		networkUsage: []domain.ProcessNetworkUsage{
+			{PID: 10, RecvBytes: 5 << 20},
+			{PID: 11, SendBytes: 3 << 20},
+		},
+	}
+	stdout, _, err := executeWithSystem(t, system, Options{Version: "test"}, "overview")
+	if err != nil {
+		t.Fatalf("overview: %v", err)
+	}
+	// The helpers count under the bundle they run from, and the network
+	// table joins the per-process counters to the same application.
+	requireContains(t, stdout,
+		"APP", "PROCESSES", "READ_BYTES", "WRITE_BYTES", "RECV_BYTES", "SEND_BYTES",
+		"Google Chrome", "node")
+}
+
 func TestDoctorReportsEveryCapability(t *testing.T) {
 	system := &fakeSystem{
 		processes: []domain.Process{{PID: 10, Name: "server"}},

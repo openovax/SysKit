@@ -27,11 +27,42 @@ func NewProcessService(provider ports.ProcessProvider) *ProcessService {
 }
 
 func (s *ProcessService) ListProcesses(ctx context.Context) (domain.Result[[]domain.Process], error) {
+	return s.listProcesses(ctx, s.provider.ListProcesses)
+}
+
+// ListProcessSummaries lists the processes with the fields a ranking page
+// reads: identity, name, executable and the counters it ranks by. The
+// command line, parent, user and thread count are each a call of their own
+// per process, which a page that shows no such column does not ask for.
+func (s *ProcessService) ListProcessSummaries(ctx context.Context) (domain.Result[[]domain.Process], error) {
+	read := s.provider.ListProcesses
+	if summary, ok := s.provider.(ports.ProcessSummaryProvider); ok {
+		read = summary.ListProcessSummaries
+	}
+	return s.listProcesses(ctx, read)
+}
+
+// ListProcessTable lists the processes with the fields the process table
+// shows: the columns of names, parents, owners and counters, without the
+// command line and the thread count that only the details card and the
+// termination confirmation read. Those are read for one process, on demand.
+//
+// A provider without the read answers with the whole list, so a platform
+// that cannot skip the two fields still shows the page.
+func (s *ProcessService) ListProcessTable(ctx context.Context) (domain.Result[[]domain.Process], error) {
+	read := s.provider.ListProcesses
+	if table, ok := s.provider.(ports.ProcessTableProvider); ok {
+		read = table.ListProcessTable
+	}
+	return s.listProcesses(ctx, read)
+}
+
+func (s *ProcessService) listProcesses(ctx context.Context, read func(context.Context) ([]domain.Process, error)) (domain.Result[[]domain.Process], error) {
 	if err := ctx.Err(); err != nil {
 		return domain.Result[[]domain.Process]{}, err
 	}
 
-	processes, err := s.provider.ListProcesses(ctx)
+	processes, err := read(ctx)
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return domain.Result[[]domain.Process]{}, ctxErr
 	}
@@ -61,8 +92,8 @@ func (s *ProcessService) ListProcesses(ctx context.Context) (domain.Result[[]dom
 		if err := ctx.Err(); err != nil {
 			return domain.Result[[]domain.Process]{}, err
 		}
-		processes[i].CPUPercent = s.sampler.Calculate(processes[i], collectedAt)
-		processes[i].DiskReadRate, processes[i].DiskWriteRate = s.sampler.Rates(processes[i], collectedAt)
+		processes[i].CPUPercent, processes[i].DiskReadRate, processes[i].DiskWriteRate =
+			s.sampler.Sample(processes[i], collectedAt)
 	}
 	s.sampler.Prune(processes)
 	if ctxErr := ctx.Err(); ctxErr != nil {
@@ -103,7 +134,8 @@ func (s *ProcessService) GetProcess(ctx context.Context, pid int32) (domain.Resu
 	}
 	collectedAt := s.now()
 	if process != nil {
-		process.CPUPercent = s.sampler.Calculate(*process, collectedAt)
+		process.CPUPercent, process.DiskReadRate, process.DiskWriteRate =
+			s.sampler.Sample(*process, collectedAt)
 	}
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return domain.Result[*domain.Process]{}, ctxErr

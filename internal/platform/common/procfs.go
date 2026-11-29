@@ -354,7 +354,7 @@ func (p *ProcFSProvider) readAccess(path string) (string, error) {
 
 func (p *ProcFSProvider) mapProcessError(pid int32, operation string, err error) error {
 	if errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("%w: %s for PID %d: %w", domain.ErrProcessNotFound, operation, pid, err)
+		return fmt.Errorf("%w: PID %d: %w", domain.ErrProcessNotFound, pid, err)
 	}
 	return fmt.Errorf("%s for PID %d: %w", operation, pid, ClassifyPermission(err))
 }

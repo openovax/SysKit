@@ -402,6 +402,53 @@ func TestNetworkServicePreservesPortsWhenProcessScanFails(t *testing.T) {
 	}
 }
 
+func TestANetworkCollectionCarriesTheProcessListItRead(t *testing.T) {
+	provider := &recordingNetworkProvider{ports: []domain.Port{{Protocol: "tcp", LocalPort: 8080, PID: 10}}}
+	processes := &recordingProcessLister{result: domain.Result[[]domain.Process]{
+		Data:     []domain.Process{{PID: 10, Name: "node", Executable: "/usr/bin/node"}},
+		Complete: true,
+	}}
+	network := NewNetworkService(provider, processes)
+
+	both, err := network.ListPortsWithProcesses(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The page groups ports by program, so the list the owners were named
+	// from comes back with them instead of being read a second time.
+	if both.Processes == nil {
+		t.Fatal("the collection read processes but returned none")
+	}
+	if len(both.Processes.Data) != 1 || both.Processes.Data[0].Name != "node" {
+		t.Fatalf("processes = %#v", both.Processes)
+	}
+	if processes.calls != 1 {
+		t.Errorf("%d process reads, want 1", processes.calls)
+	}
+	if len(both.Ports.Data) != 1 || both.Ports.Data[0].Process != "node" {
+		t.Fatalf("ports = %#v", both.Ports)
+	}
+}
+
+func TestANetworkCollectionDoesNotCarryAProcessListItCouldNotRead(t *testing.T) {
+	processErr := errors.New("process scan failed")
+	provider := &recordingNetworkProvider{ports: []domain.Port{{Protocol: "tcp", LocalPort: 8080, PID: 10}}}
+	network := NewNetworkService(provider, &recordingProcessLister{err: processErr})
+
+	both, err := network.ListPortsWithProcesses(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A refused read leaves the page its old rows rather than replacing them
+	// with an empty list.
+	if both.Processes != nil {
+		t.Error("a refused process read was carried as a list")
+	}
+	if len(both.Ports.Data) != 1 {
+		t.Fatalf("ports were dropped with the process read: %#v", both.Ports)
+	}
+}
+
 func TestNetworkServiceFatalProcessErrorAddsOnlyOneWarning(t *testing.T) {
 	processErr := errors.New("process scan failed")
 	network := NewNetworkService(
@@ -733,5 +780,47 @@ func TestNetworkServicePartialWarningIsReadable(t *testing.T) {
 	}
 	if result.Complete || len(result.Warnings) != 1 || !strings.Contains(strings.ToLower(result.Warnings[0]), "partial") {
 		t.Fatalf("result = %#v", result)
+	}
+}
+
+type summarizingProcessLister struct {
+	recordingProcessLister
+	summaryResult domain.Result[[]domain.Process]
+	summaryCalls  int
+}
+
+func (p *summarizingProcessLister) ListProcessSummaries(context.Context) (domain.Result[[]domain.Process], error) {
+	p.summaryCalls++
+	return p.summaryResult, nil
+}
+
+func TestNetworkServiceNamesPortsFromTheProcessSummary(t *testing.T) {
+	// The port table shows a name and an executable per row; the full list
+	// reads a command line and thread count for every process on the
+	// machine, which no row here uses.
+	processes := &summarizingProcessLister{
+		recordingProcessLister: recordingProcessLister{result: domain.Result[[]domain.Process]{
+			Data:     []domain.Process{{PID: 10, Name: "from-full"}},
+			Complete: true,
+		}},
+		summaryResult: domain.Result[[]domain.Process]{
+			Data:     []domain.Process{{PID: 10, Name: "server", Executable: "/usr/bin/server"}},
+			Complete: true,
+		},
+	}
+	network := NewNetworkService(
+		fakeNetworkProvider{ports: []domain.Port{{Protocol: "tcp", LocalPort: 8080, PID: 10}}},
+		processes,
+	)
+
+	result, err := network.ListPorts(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if processes.summaryCalls != 1 || processes.calls != 0 {
+		t.Fatalf("summary calls = %d, full calls = %d, want the summary only", processes.summaryCalls, processes.calls)
+	}
+	if len(result.Data) != 1 || result.Data[0].Process != "server" || result.Data[0].Executable != "/usr/bin/server" {
+		t.Fatalf("port = %#v, want the summary's name and executable", result.Data)
 	}
 }

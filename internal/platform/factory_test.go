@@ -41,6 +41,23 @@ func TestNewSystemAssemblesAllCapabilities(t *testing.T) {
 	}
 }
 
+func TestTheSystemAnswersTheTableRead(t *testing.T) {
+	capabilities, ok := NewSystem().(system)
+	if !ok {
+		t.Fatalf("NewSystem returned %T, want system", NewSystem())
+	}
+	rows, err := capabilities.ListProcessTable(context.Background())
+	if err != nil && !errors.Is(err, domain.ErrPartialResult) {
+		t.Fatalf("ListProcessTable error = %v", err)
+	}
+	for _, row := range rows {
+		if row.PID == int32(os.Getpid()) {
+			return
+		}
+	}
+	t.Fatalf("the table read is missing PID %d among %d rows", os.Getpid(), len(rows))
+}
+
 func TestFactoryHonorsCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()

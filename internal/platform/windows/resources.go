@@ -865,7 +865,7 @@ func retainedRequestedRows(files []domain.FileOwner, handles []domain.Handle, wa
 
 func mapProcessError(pid int32, operation string, err error) error {
 	if isProcessNotFoundError(err) {
-		return fmt.Errorf("%w: %s for PID %d: %w", domain.ErrProcessNotFound, operation, pid, err)
+		return fmt.Errorf("%w: PID %d: %w", domain.ErrProcessNotFound, pid, err)
 	}
 	return fmt.Errorf("%s for PID %d: %w", operation, pid, classifyNativeError(err))
 }

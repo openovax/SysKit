@@ -40,6 +40,19 @@ type App struct {
 	// loop that is not there. A nil Clipboard keeps the copy buttons drawn
 	// and silent.
 	Clipboard func(value string)
+	// OnLanguageChange, when set, runs after the interface language
+	// changes. The menu bar's tray has labels of its own outside the
+	// window, which the redraw that follows a language change does not
+	// reach; whoever built the tray rebuilds it here.
+	OnLanguageChange func()
+	// OnUpdatesChanged, when set, runs on the UI thread after the update
+	// check changes state. The tray's update card is a window of its own,
+	// which the redraw of this window does not reach.
+	OnUpdatesChanged func()
+	// OnUpdateCardClose, when set, runs when the tray card's Close button
+	// is pressed, after the state is dismissed: the card is a window, and
+	// closing it belongs to whoever made it.
+	OnUpdateCardClose func()
 
 	// language is the interface language, and strings its text.
 	language i18n.Language
@@ -70,6 +83,13 @@ type App struct {
 	detailsOpen bool
 	// sidebarCollapsed folds the navigation to a strip of icons.
 	sidebarCollapsed bool
+	// narrowWindow is where this frame's window sits below the breakpoint:
+	// the sidebar folds on its own and pages drop to their compact form.
+	narrowWindow bool
+	// sidebarAutoOpen is a person's choice to keep the full sidebar in a
+	// narrow window, where it would otherwise fold. Without it, resizing
+	// the window would override a choice made by hand.
+	sidebarAutoOpen bool
 	// updates is the state of the update dialog.
 	updates updateState
 
@@ -78,19 +98,21 @@ type App struct {
 	filesTable     ui.ListState
 	handlesTable   ui.ListState
 	portsTree      ui.OutlineState[string]
-	// portsGeneration changes when the port rows do, so that the outline
-	// walks its open folders again instead of caching stale children.
+	// portsGeneration changes when the port tree presents other rows, so
+	// that the outline walks its open folders again instead of caching
+	// stale children. Rows whose values alone changed keep it.
 	portsGeneration uint64
 
 	// pending is what the frame asks for after it is built, so that a
 	// collection never starts in the middle of building widgets.
 	pending []func()
 
-	// refreshDue is when auto-refresh should collect next. A deadline
-	// rather than a stored request: a request kept between frames is
-	// cleared by the next frame before anything runs it, and a period
-	// counted in frames drifts whenever anything else draws.
-	refreshDue time.Time
+	// windowShown and windowActive record the window's state as the last
+	// frame saw it. The refresh runs between frames, with no Context to
+	// ask, and a headless view - in a test, or before the window exists -
+	// has no window to ask either.
+	windowShown  bool
+	windowActive bool
 
 	// pendingGroupKill is a set of processes a confirmation is open for.
 	pendingGroupKill *groupKill
@@ -99,17 +121,13 @@ type App struct {
 	// whether the polite request has already failed.
 	pendingKill *desktop.ProcessRow
 	killForce   bool
-	// hoverCards holds the open state of the tips that can be hovered and
-	// copied, keyed by the value they show.
-	hoverCards map[string]*hoverCardState
+	// openCard is the key of the detail card that is open, if any: one at
+	// a time, so that a second click replaces what the first opened.
+	openCard string
 
 	// portTreeCache holds the port tree between frames, so that a pointer
 	// moving across the window does not rebuild it.
 	portTreeCache portTreeCache
-
-	// openedGroups remembers which port-tree groups have been opened once,
-	// so that opening them does not fight the person closing them.
-	openedGroups map[string]bool
 
 	// toast is a message to show on the next frame, from an action that ran
 	// after the last one.
@@ -121,6 +139,10 @@ type App struct {
 	// uncontended.
 	viewMu sync.Mutex
 
+	// refreshOnce starts the live-refresh loop once, however often a
+	// window is built: a reopened window would otherwise add a loop.
+	refreshOnce sync.Once
+
 	// notice is a transient message under the header, from an action that
 	// has no other place to report itself.
 	notice    string
@@ -131,13 +153,16 @@ type App struct {
 // already applied to the model.
 func New(model *desktop.Model, controller *desktop.Controller, store config.Store) *App {
 	app := &App{
-		Model:        model,
-		Controller:   controller,
-		Store:        store,
-		theme:        config.ThemeSystem,
-		detailsOpen:  true,
-		openedGroups: make(map[string]bool),
-		Clipboard:    func(value string) { mygo.Clipboard.WriteText(value) },
+		Model:       model,
+		Controller:  controller,
+		Store:       store,
+		theme:       config.ThemeSystem,
+		detailsOpen: true,
+		Clipboard:   func(value string) { mygo.Clipboard.WriteText(value) },
+		// A headless frame is neither hidden nor inactive, as a test wants,
+		// and so is the time before the window exists.
+		windowShown:  true,
+		windowActive: true,
 	}
 	app.setLanguage(i18n.English)
 	app.ctx, app.cancel = context.WithCancel(context.Background())
@@ -240,6 +265,9 @@ func (a *App) SetTheme(theme string) {
 // later by ApplyToRuntime.
 func (a *App) SetLanguage(language i18n.Language) {
 	a.setLanguage(language)
+	if a.OnLanguageChange != nil {
+		a.OnLanguageChange()
+	}
 	if a.Window == nil {
 		return
 	}
@@ -254,7 +282,9 @@ func (a *App) pageHasRows(tab desktop.Tab) bool {
 	case desktop.TabOverview:
 		return a.Model.Overview().Loaded
 	case desktop.TabProcesses:
-		return a.Model.Processes().Loaded
+		// A summary list is not rows for this page: its columns read fields
+		// only the full collection carries, so arriving must collect again.
+		return a.Model.Processes().Loaded && !a.Model.ProcessesSummary()
 	case desktop.TabPorts:
 		return a.Model.Ports().Loaded
 	case desktop.TabNetwork:
@@ -269,13 +299,102 @@ func (a *App) pageHasRows(tab desktop.Tab) bool {
 // windowWatched reports whether a person can see the page: the window is on
 // screen and is the one they are working in.
 //
-// A headless frame, as in a test, is neither hidden nor inactive and so counts
-// as watched, which is what a test wants.
-func (a *App) windowWatched(c *ui.Context) bool {
-	if c == nil {
-		return true
+// With a window the window is asked, as the refresh runs between frames.
+// Without one - in a test, or before the window exists - what the last
+// frame saw stands: a headless frame is neither hidden nor inactive, and
+// so counts as watched, which is what a test wants.
+func (a *App) windowWatched() bool {
+	if w := a.Window; w != nil {
+		if w.IsDestroyed() {
+			return false
+		}
+		return w.IsVisible() && w.IsFocused()
 	}
-	return !c.WindowHidden() && c.WindowActive()
+	return a.windowShown && a.windowActive
+}
+
+// StartRefresh collects live data on the model's period until the app is
+// closed. It belongs to the app, not to the view: MyGo's own guide keeps
+// polling out of the view, since a frame only comes when something asks
+// for one - a pointer move, a click, a card opening - and a period
+// counted in frames would follow those instead of the clock. See
+// docs/ui/motion.md there: "Run such work from the app (a goroutine or a
+// time.Ticker) and show what it does with Window.Update."
+func (a *App) StartRefresh() {
+	a.refreshOnce.Do(func() { go a.runRefresh() })
+}
+
+func (a *App) runRefresh() {
+	for {
+		select {
+		case <-a.ctx.Done():
+			return
+		case <-time.After(a.refreshPeriod()):
+		}
+		a.refreshTick()
+	}
+}
+
+// refreshPeriod is how long to wait before the next tick: the interval the
+// settings chose, or the default while live refresh is off, so that
+// switching it on in the settings takes effect within a period.
+func (a *App) refreshPeriod() time.Duration {
+	on, interval := a.Model.AutoRefresh()
+	if !on || interval <= 0 {
+		return desktop.DefaultRefreshInterval
+	}
+	return interval
+}
+
+// refreshTick decides and collects on the main thread, where the widgets
+// it reads are built, and redraws nothing by itself: what it collects
+// arrives as events, and applying them redraws.
+func (a *App) refreshTick() {
+	window := a.Window
+	if window == nil {
+		a.collect()
+		return
+	}
+	if window.IsDestroyed() {
+		return
+	}
+	mygo.RunOnMain(a.collect)
+}
+
+// collect starts one collection when a person is watching a page with
+// something to collect, and nothing already runs. A collection still in
+// flight is skipped rather than queued: a scan that outlasts the period
+// would otherwise stack, and a pile of scans is the load the tool measures.
+func (a *App) collect() {
+	if on, _ := a.Model.AutoRefresh(); !on {
+		return
+	}
+	if !a.canRefresh() || !a.windowWatched() || a.collecting() {
+		return
+	}
+	a.Refresh()
+}
+
+// collecting reports whether the page's own collection is in flight.
+func (a *App) collecting() bool {
+	const loading = desktop.StateLoading
+	switch a.Model.Tab() {
+	case desktop.TabOverview:
+		return a.Model.Overview().State == loading
+	case desktop.TabProcesses:
+		return a.Model.Processes().State == loading
+	case desktop.TabPorts:
+		return a.Model.Ports().State == loading
+	case desktop.TabNetwork:
+		return a.Model.Connections().State == loading
+	case desktop.TabFiles:
+		if a.fileMode == fileModeHandle {
+			return a.Model.Handles().State == loading
+		}
+		return a.Model.Files().State == loading
+	default:
+		return false
+	}
 }
 
 // canRefresh reports whether the current page has anything to collect. The
@@ -308,17 +427,16 @@ func (a *App) Refresh() {
 	case desktop.TabOverview:
 		a.Controller.Refresh(a.ctx, desktop.KindOverview)
 	case desktop.TabProcesses:
-		a.Controller.Refresh(a.ctx, desktop.KindProcesses)
+		// The table's columns read names, parents, owners and counters, not
+		// command lines; a search reads those, so the refresh asks for the
+		// whole list when the box has text.
+		a.Controller.RefreshProcesses(a.ctx, a.Model.Search())
 	case desktop.TabPorts:
-		// The tree groups ports by the application that owns them, and the
-		// name of each row is the owner's, so the process list is part of
-		// this page's data rather than another page's. Without it the
-		// grouping falls back to the process name the port carries, which
-		// merges two unrelated programs called "node".
+		// The tree groups ports by the application that owns them and names
+		// each row after its owner, so the ports collection answers both
+		// questions: the process summary it reads to name the owners travels
+		// with the ports instead of being a scan of its own.
 		a.Controller.Refresh(a.ctx, desktop.KindPorts)
-		if a.Model.Processes().State != desktop.StateLoading {
-			a.Controller.Refresh(a.ctx, desktop.KindProcesses)
-		}
 	case desktop.TabNetwork:
 		a.Controller.Refresh(a.ctx, desktop.KindConnections)
 	case desktop.TabFiles:
@@ -362,7 +480,35 @@ func (a *App) Publish(event desktop.Event) {
 		a.Model.Apply(event)
 		return
 	}
+	// A collection starting on a page that already shows rows changes only
+	// the status pill, which the frames drawn meanwhile - interaction, and
+	// the collection's own result - carry anyway. Drawing one for it rebuilt
+	// and drew the whole page, twice per tick, for a spinner that lived a
+	// few hundred milliseconds at most.
+	if started, ok := event.(desktop.StartedEvent); ok && a.sectionLoaded(started.What) {
+		mygo.RunOnMain(func() { a.Model.Apply(event) })
+		return
+	}
 	window.Update(func() { a.Model.Apply(event) })
+}
+
+// sectionLoaded reports whether a page's section already holds rows.
+func (a *App) sectionLoaded(kind desktop.Kind) bool {
+	switch kind {
+	case desktop.KindOverview:
+		return a.Model.Overview().Loaded
+	case desktop.KindProcesses:
+		return a.Model.Processes().Loaded
+	case desktop.KindPorts:
+		return a.Model.Ports().Loaded
+	case desktop.KindConnections:
+		return a.Model.Connections().Loaded
+	case desktop.KindFiles:
+		return a.Model.Files().Loaded
+	case desktop.KindHandles:
+		return a.Model.Handles().Loaded
+	}
+	return false
 }
 
 // View draws a frame. It is the function handed to ui.View.
@@ -381,6 +527,11 @@ func (a *App) View(c *ui.Context) {
 	p := newPalette(theme)
 	icons()
 
+	// The width decides this frame's layout, once, so that the sidebar and
+	// the pages cannot disagree about which form they are drawing.
+	width, _ := c.Size()
+	a.narrowWindow = width < narrowWidth
+
 	// The window's two columns run the full height: a Row centers its
 	// children vertically, which would otherwise leave the sidebar under
 	// the page heading and a band of empty window above both.
@@ -394,39 +545,11 @@ func (a *App) View(c *ui.Context) {
 	a.syncToModel()
 
 	// Live data: the page collects on its own while a person is looking at
-	// it. Three things decide whether that is now —
-	//
-	//   - the switch, which is on by default;
-	//   - the page, which must have something to collect;
-	//   - the window, which must be visible and active. A tool that scans
-	//     while hidden in the tray or behind another window is the load it
-	//     measures, and nobody is reading the numbers it produces.
-	//
-	// The period is armed on the frame's own clock, and an update keeps the
-	// rows it had until the new ones land, so a live table does not blink.
-	autoRefresh, interval := a.Model.AutoRefresh()
-	live := autoRefresh && a.canRefresh() && a.windowWatched(c)
-	if live {
-		// The frame's clock, not the wall clock: it is the time the
-		// window draws by, and it is what a test can move.
-		now := c.Now()
-		if a.refreshDue.IsZero() || !now.Before(a.refreshDue) {
-			a.refreshDue = now.Add(interval)
-			a.pending = append(a.pending, a.Refresh)
-			c.After(interval)
-		} else {
-			// A frame arrived before the period was up - a click, a
-			// pointer move, a hover card opening - and this frame still
-			// has to schedule the one that will collect. Arming only on
-			// the frame that collects ended the chain at the first early
-			// frame: nothing else asks for a frame, so the table kept the
-			// rows it had and the timestamp froze, which reads as a page
-			// that stopped updating for no reason.
-			c.After(a.refreshDue.Sub(now))
-		}
-	} else {
-		a.refreshDue = time.Time{}
-	}
+	// it. The ticker that decides that runs beside the frames, so its
+	// period follows the clock rather than the pointer; the frame only
+	// records the window's state for the headless case to read.
+	a.windowShown = !c.WindowHidden()
+	a.windowActive = c.WindowActive()
 
 	// Dialogs use MyGo's own modal layer: it dims the page, draws above
 	// everything and owns the keyboard. Building them as ordinary columns
@@ -487,7 +610,16 @@ func (a *App) syncFromModel() {
 // syncToModel writes back what the user changed in this frame.
 func (a *App) syncToModel() {
 	if a.searchText != a.Model.Search() {
+		wasEmpty := strings.TrimSpace(a.Model.Search()) == ""
 		a.Model.SetSearch(a.searchText)
+		// The process table's periodic list carries no command line, which
+		// a search matches, so the first text typed asks for the whole list
+		// at once instead of waiting for the next tick. The keys after it
+		// filter the rows that arrive.
+		if a.Model.Tab() == desktop.TabProcesses && wasEmpty && strings.TrimSpace(a.searchText) != "" &&
+			!a.collecting() {
+			a.pending = append(a.pending, a.Refresh)
+		}
 	}
 	if a.autoRefresh != mustAutoRefresh(a.Model) {
 		a.Model.SetAutoRefresh(a.autoRefresh)
@@ -540,7 +672,7 @@ func mustAutoRefresh(model *desktop.Model) bool {
 func (a *App) sidebar(c *ui.Context, p palette) {
 	s := a.strings
 	width := float32(metrics.SidebarWidth)
-	if a.sidebarCollapsed {
+	if a.sidebarFolded() {
 		width = collapsedSidebarWidth
 	}
 	ui.Column(c).Width(width).FillHeight().
@@ -562,6 +694,25 @@ func (a *App) sidebar(c *ui.Context, p palette) {
 // collapsedSidebarWidth is the strip an icon-only sidebar takes.
 const collapsedSidebarWidth = 60
 
+// narrowWidth is where a window leaves the roomy layout: the sidebar folds
+// to its strip and pages drop to their compact form.
+const narrowWidth = 900
+
+// modalWidthPercent caps a dialog at the window's width, so that a dialog
+// sized for a roomy window still fits one that is only just wide enough.
+const modalWidthPercent = 88
+
+// sidebarFolded reports whether the sidebar draws as a strip in this frame:
+// folded by hand, or folded on its own in a narrow window unless the person
+// opened it there.
+func (a *App) sidebarFolded() bool {
+	return a.sidebarCollapsed || (a.narrowWindow && !a.sidebarAutoOpen)
+}
+
+// narrow reports whether the frame is drawn in a small window, which the
+// pages use to drop to their compact form.
+func (a *App) narrow() bool { return a.narrowWindow }
+
 // collapsedIconSize is the size a folded item draws its icon at, as
 // MyGo's SidebarItem does.
 const collapsedIconSize = 16
@@ -575,27 +726,49 @@ func foldedItemWidth(theme *ui.Theme) float32 {
 	return collapsedIconSize + 2*theme.Space(2)
 }
 
-// sidebarHeader is the app's name and the button that folds the sidebar.
+// sidebarHeader is the app's mark, its name and the button that folds the
+// sidebar.
+//
+// Open, the mark sits in front of the name; folded, the strip is too narrow
+// for the mark and the button side by side, so the mark goes above and the
+// button below it.
 func (a *App) sidebarHeader(c *ui.Context, p palette, s *i18n.Strings) {
-	ui.Row(c).PaddingX(4).Padding(0, 0, 12).Gap(6).AlignItems(ui.Center).Children(func() {
-		if !a.sidebarCollapsed {
-			ui.Column(c).Grow(1).Gap(2).Children(func() {
-				ui.Text(c, s.App.Name).FontSize(16).Bold()
-				ui.Text(c, s.App.Tagline).FontSize(11).TextColor(p.muted()).SingleLine()
-			})
-		} else {
-			ui.Spacer(c)
-		}
+	toggle := func() {
 		iconButton(c, p, iconSidebar, s.Chrome.ToggleSidebar, s.Chrome.ToggleSidebar, func() {
-			a.sidebarCollapsed = !a.sidebarCollapsed
+			if a.sidebarFolded() {
+				a.sidebarCollapsed = false
+				a.sidebarAutoOpen = a.narrowWindow
+				return
+			}
+			a.sidebarCollapsed = true
+			a.sidebarAutoOpen = false
 		})
+	}
+	if a.sidebarFolded() {
+		ui.Column(c).AlignItems(ui.Center).Gap(8).Padding(0, 0, 12).Children(func() {
+			// Image, not Icon: the mark carries its own colors, and Icon
+			// would paint the whole plate and its line in the text color.
+			ui.Image(c, iconLogo).Size(22, 22)
+			toggle()
+		})
+		return
+	}
+	ui.Column(c).PaddingX(4).Padding(0, 0, 12).Gap(4).Children(func() {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Image(c, iconLogo).Size(20, 20)
+			ui.Text(c, s.App.Name).FontSize(16).Bold().Grow(1)
+			toggle()
+		})
+		// The tagline keeps the row's full width: between the mark and the
+		// toggle it would be clipped by the narrower sidebar.
+		ui.Text(c, s.App.Tagline).FontSize(11).TextColor(p.muted()).SingleLine()
 	})
 }
 
 // label is what the sidebar shows for a page: its name, or nothing while
 // the sidebar is a strip of icons, where the tooltip carries the name.
 func (a *App) label(tab desktop.Tab) string {
-	if a.sidebarCollapsed {
+	if a.sidebarFolded() {
 		return ""
 	}
 	return a.pageTitle(tab)
@@ -607,8 +780,8 @@ func (a *App) label(tab desktop.Tab) string {
 // of icons whose labels vanished with no way to read them again would make
 // the folded sidebar a memory test.
 func (a *App) sidebarItem(c *ui.Context, p palette, tab desktop.Tab) {
-	item := ui.SidebarItem(c, tab.ID(), pageIcon(tab.ID()), a.label(tab)).Height(32)
-	if a.sidebarCollapsed {
+	item := ui.SidebarItem(c, tab.ID(), pageIcon(tab.ID()), a.label(tab)).Height(30)
+	if a.sidebarFolded() {
 		// Folded, the item is a pill around its icon, centered in the
 		// strip: the icon is centered in the pill and the pill in the
 		// sidebar. The tooltip makes the strip readable, and the pill's
@@ -668,12 +841,6 @@ func (a *App) statusPill(c *ui.Context, p palette) {
 		return
 	}
 	state, err, at, complete, warnings := a.pageStatus()
-	// A section that already holds rows is collecting again: a spinner
-	// beside the count says so, where flipping the whole page to "loading"
-	// looked like the table clearing itself every few seconds.
-	if a.pageRefreshing() && state == desktop.StateReady {
-		ui.Spinner(c).Size(13, 13)
-	}
 	// Live data announces itself: a number that changes on its own has to be
 	// known to be live, or a still figure cannot be told from a stopped one.
 	if on, interval := a.Model.AutoRefresh(); on && a.canRefresh() {
@@ -698,12 +865,18 @@ func (a *App) statusPill(c *ui.Context, p palette) {
 		// CollectedAt is UTC, which scripts want and a clock in a window
 		// does not: a person reading "08:34" at half past four in the
 		// afternoon will not trust the rest of the page.
-		meta := ui.Text(c, fmt.Sprintf("%d %s · %s", a.pageCount(), s.Status.Rows, localClock(at))).
-			FontSize(12).TextColor(p.muted())
+		metaText := fmt.Sprintf("%d %s · %s", a.pageCount(), s.Status.Rows, localClock(at))
 		if text := explainWarnings(warnings); text != "" {
 			// Warnings name what could not be read and are worth copying
 			// into a report; the card keeps its text selectable.
-			a.hoverCard(c, p, meta, "warnings:"+text, s.Status.Partial, text)
+			meta := ui.ButtonBase(c).Shrink(0).Cursor(ui.CursorPointer)
+			meta.Children(func() {
+				ui.Text(c, metaText).FontSize(12).TextColor(p.muted())
+			})
+			hoverLook(meta, p)
+			a.detailCard(c, p, meta, "warnings:"+text, s.Status.Partial, text)
+		} else {
+			ui.Text(c, metaText).FontSize(12).TextColor(p.muted())
 		}
 	default:
 		pill(c, s.Status.NotLoaded, p.muted(), tint(p.muted()))
@@ -722,8 +895,12 @@ func (a *App) headingActions(c *ui.Context, p palette) {
 		})
 		return
 	}
-	if ui.Button(c, s.Chrome.ExportCSV).FontSize(12).Radius(metrics.ControlRadius).Clicked() {
-		a.pending = append(a.pending, func() { a.exportCurrentNow() })
+	// A narrow window keeps the refresh button: exporting is a second
+	// action on the whole page, and the room is the table's.
+	if !a.narrow() {
+		if ui.Button(c, s.Chrome.ExportCSV).FontSize(12).Radius(metrics.ControlRadius).Clicked() {
+			a.pending = append(a.pending, func() { a.exportCurrentNow() })
+		}
 	}
 	iconButton(c, p, iconRefresh, s.Chrome.Refresh, s.Chrome.Refresh, func() {
 		a.pending = append(a.pending, a.Refresh)

@@ -3,6 +3,7 @@ package desktopui
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"syskit/internal/desktop"
 	"syskit/internal/domain"
@@ -43,6 +44,40 @@ func TestTypingInTheSearchBoxFiltersTheTable(t *testing.T) {
 	}
 	if !strings.Contains(texts, "node") {
 		t.Errorf("the matching row is gone: %v", h.texts())
+	}
+}
+
+// The periodic list carries no command line, which a search matches, so the
+// first text typed asks for the whole list at once; the keys after it
+// filter what arrives.
+func TestTypingInTheSearchBoxAsksForTheWholeListOnce(t *testing.T) {
+	h := newHarness(t, nil)
+	h.app.Model.SetTab(desktop.TabProcesses)
+	h.app.Model.Apply(desktop.ProcessesLoadedEvent{
+		Gen: 1,
+		Result: domain.Result[[]domain.Process]{Complete: true, Data: []domain.Process{
+			{PID: 10, Name: "node", Username: "dev"},
+		}},
+	})
+	h.tester.Frame()
+	if got := h.system.fullProcessScanCount(); got != 0 {
+		t.Fatalf("%d command-line reads before typing, want none", got)
+	}
+
+	h.tester.Click("Filter what is shown")
+	h.tester.Type("node")
+	h.tester.Frame()
+
+	deadline := time.Now().Add(2 * time.Second)
+	for h.system.fullProcessScanCount() == 0 && time.Now().Before(deadline) {
+		time.Sleep(2 * time.Millisecond)
+	}
+	if got := h.system.fullProcessScanCount(); got != 1 {
+		t.Errorf("%d command-line reads for the first keystroke, want 1", got)
+	}
+	// The periodic read is not what a search asks for.
+	if got := h.system.tableScanCount(); got != 0 {
+		t.Errorf("%d table reads from typing, want none", got)
 	}
 }
 
@@ -114,5 +149,28 @@ func TestTheHandleModeHeaderDescribesTheHandleTable(t *testing.T) {
 	}
 	if got := h.app.pageCount(); got != 1 {
 		t.Errorf("%d rows counted, want the handle row", got)
+	}
+}
+
+func TestAFailedFileQuestionSaysSoInsteadOfAskingAgain(t *testing.T) {
+	// Launching with --pid for a process that no longer exists runs the
+	// question, fails it, and the body still read "Ask a question" under a
+	// pill that said "failed": the page contradicted itself about whether
+	// anything had been asked.
+	h := newHarness(t, nil)
+	h.app.Model.SetTab(desktop.TabFiles)
+	h.app.fileMode = fileModeHandle
+	h.app.Model.Apply(desktop.FailedEvent{
+		What: desktop.KindHandles,
+		Gen:  1,
+		Err:  domain.ErrProcessNotFound,
+	})
+	h.tester.Frame()
+
+	if !h.hasText("Could not answer the question") {
+		t.Errorf("a failed question shows no failure state: %v", h.texts())
+	}
+	if h.hasText("Ask a question") {
+		t.Errorf("a failed question still asks for one: %v", h.texts())
 	}
 }

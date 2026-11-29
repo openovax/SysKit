@@ -54,7 +54,7 @@ The window and the CLI are separate binaries over the same code.
 
 ```sh
 syskit version                      # what this build is
-syskit overview                     # one page: counts, ports, largest resident sets
+syskit overview                     # one page: counts, ports, top processes and apps
 syskit doctor                       # what these privileges allow
 
 syskit process list                 # every process
@@ -112,7 +112,7 @@ answer from a partial one:
 | 2 | permission denied |
 | 3 | unsupported on this platform |
 | 4 | timed out or cancelled |
-| 5 | process not found |
+| 5 | not found (a process, or a port with no listener) |
 | 6 | collection failed |
 
 ## Desktop app

@@ -10,6 +10,10 @@ type Kind int
 const (
 	KindOverview Kind = iota
 	KindProcesses
+	// KindProcessDetail is one process read in full, for the details card
+	// and the termination confirmation: the command line and thread count
+	// the periodic table scan leaves out.
+	KindProcessDetail
 	KindPorts
 	KindConnections
 	KindFiles
@@ -23,6 +27,8 @@ func (k Kind) String() string {
 		return "overview"
 	case KindProcesses:
 		return "processes"
+	case KindProcessDetail:
+		return "process detail"
 	case KindPorts:
 		return "ports"
 	case KindConnections:
@@ -74,10 +80,28 @@ type ProcessesLoadedEvent struct {
 func (e ProcessesLoadedEvent) Kind() Kind         { return KindProcesses }
 func (e ProcessesLoadedEvent) Generation() uint64 { return e.Gen }
 
-// PortsLoadedEvent carries a collected port list.
-type PortsLoadedEvent struct {
+// ProcessDetailLoadedEvent carries one process read in full: the command
+// line and thread count, the fields the table's periodic list leaves out.
+type ProcessDetailLoadedEvent struct {
 	Gen    uint64
-	Result domain.Result[[]domain.Port]
+	Result domain.Result[*domain.Process]
+}
+
+func (e ProcessDetailLoadedEvent) Kind() Kind         { return KindProcessDetail }
+func (e ProcessDetailLoadedEvent) Generation() uint64 { return e.Gen }
+
+// PortsLoadedEvent carries a collected port list.
+//
+// Processes is the process summary the port owners were named from,
+// delivered with the ports so that the page that groups ports by program
+// reads the system once per refresh. It is nil when that read failed, in
+// which case the section keeps the rows it had. ProcessesGen orders it
+// against the processes section's own collections.
+type PortsLoadedEvent struct {
+	Gen          uint64
+	Result       domain.Result[[]domain.Port]
+	Processes    *domain.Result[[]domain.Process]
+	ProcessesGen uint64
 }
 
 func (e PortsLoadedEvent) Kind() Kind         { return KindPorts }
@@ -158,9 +182,13 @@ func (m *Model) Apply(event Event) {
 	case OverviewLoadedEvent:
 		m.overview.Apply(e.Result)
 	case ProcessesLoadedEvent:
-		m.processes.Apply(e.Result)
-		m.pruneProcessSelection()
+		m.applyProcesses(e.Result, 0, false)
+	case ProcessDetailLoadedEvent:
+		m.applyProcessDetail(e.Result)
 	case PortsLoadedEvent:
+		if e.Processes != nil {
+			m.applyProcesses(*e.Processes, e.ProcessesGen, true)
+		}
 		m.ports.Apply(e.Result)
 		m.prunePortSelection()
 	case ConnectionsLoadedEvent:
@@ -177,6 +205,42 @@ func (m *Model) Apply(event Event) {
 	case CancelledEvent:
 		m.cancel(e.What)
 	}
+}
+
+// applyProcesses installs a process list, either the processes section's own
+// collection or the summary the ports collection carried. A generation of
+// zero means the event's kind ordered it already; the embedded summary is
+// ordered here against the section's own collections.
+func (m *Model) applyProcesses(result domain.Result[[]domain.Process], generation uint64, summary bool) {
+	if generation != 0 {
+		if generation < m.applied[KindProcesses] {
+			return
+		}
+		m.applied[KindProcesses] = generation
+	}
+	m.processes.Apply(result)
+	m.processesSummary = summary
+	// A list is the newest answer for every process it holds: the full reads
+	// kept for the card and the confirmation describe rows that just
+	// replaced them, and a PID reused by another program would answer with
+	// the old command line.
+	m.processDetails = nil
+	m.processDetailAsked = ""
+	m.pruneProcessSelection()
+}
+
+// applyProcessDetail keeps a full read for the row it belongs to. A process
+// that vanished has no row to describe, which the list's next collection
+// shows; the failure needs no place on the page.
+func (m *Model) applyProcessDetail(result domain.Result[*domain.Process]) {
+	if result.Data == nil {
+		return
+	}
+	process := *result.Data
+	if m.processDetails == nil {
+		m.processDetails = make(map[string]domain.Process)
+	}
+	m.processDetails[processIdentity(process)] = process
 }
 
 func (m *Model) startLoading(kind Kind) {

@@ -334,6 +334,44 @@ func TestGetProcessPopulatesEveryField(t *testing.T) {
 	}
 }
 
+func TestDiskCountersUseTheShapeThePlatformReports(t *testing.T) {
+	// gopsutil fills ReadBytes/WriteBytes on Linux and Windows, and
+	// DiskReadBytes/DiskWriteBytes where storage is distinguished from all
+	// I/O (macOS and Linux). Reading only ReadBytes left every macOS disk
+	// rate at zero.
+	source := &fakeProcessSource{
+		handles: map[int32]processHandle{
+			1: &fakeProcess{
+				pid: 1, name: "darwin", startMillis: 1000, username: "alice",
+				ioCounters: &gprocess.IOCountersStat{DiskReadBytes: 4096, DiskWriteBytes: 8192},
+			},
+			2: &fakeProcess{
+				pid: 2, name: "windows", startMillis: 1000, username: "alice",
+				ioCounters: &gprocess.IOCountersStat{ReadBytes: 100, WriteBytes: 200},
+			},
+		},
+		totalMemory: 1000,
+	}
+	provider := &ProcessProvider{source: source, workers: 1}
+
+	for _, test := range []struct {
+		pid         int32
+		read, write uint64
+	}{
+		{pid: 1, read: 4096, write: 8192},
+		{pid: 2, read: 100, write: 200},
+	} {
+		got, err := provider.GetProcess(context.Background(), test.pid)
+		if err != nil {
+			t.Fatalf("GetProcess(%d): %v", test.pid, err)
+		}
+		if got.DiskReadBytes != test.read || got.DiskWriteBytes != test.write {
+			t.Errorf("PID %d disk = %d/%d, want %d/%d",
+				test.pid, got.DiskReadBytes, got.DiskWriteBytes, test.read, test.write)
+		}
+	}
+}
+
 // TestProcessMetricsThePlatformWithheldAreMarkedUnknown covers the silent
 // case macOS has: a protected process reports RSS, threads and CPU time as
 // zero without an error, so the row must say the numbers are unknown rather

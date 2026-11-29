@@ -367,7 +367,7 @@ func (p *ResourceProvider) scanProcess(ctx context.Context, pid int32, query *co
 			PID:       pid,
 			Path:      path,
 			FD:        fdNumber,
-			Access:    common.POSIXAccess(info.pfi.fi_openflags),
+			Access:    darwinAccess(info.pfi.fi_openflags),
 			LockState: domain.FileLockStateUnknown,
 		})
 	}
@@ -405,9 +405,30 @@ func (p *ResourceProvider) scanProcess(ctx context.Context, pid int32, query *co
 
 func mapProcError(pid int32, operation string, err error) error {
 	if errors.Is(err, syscall.ESRCH) {
-		return fmt.Errorf("%w: %s for PID %d: %w", domain.ErrProcessNotFound, operation, pid, err)
+		return fmt.Errorf("%w: PID %d: %w", domain.ErrProcessNotFound, pid, err)
 	}
 	return fmt.Errorf("%s for PID %d: %w", operation, pid, common.ClassifyPermission(err))
+}
+
+// darwinAccess names the access a libproc descriptor was opened with.
+//
+// libproc reports the kernel's FREAD/FWRITE bits, not the O_* values that
+// common.POSIXAccess expects: read-only is 1, write-only is 2, and both is
+// 3, where O_RDONLY/O_WRONLY/O_RDWR are 0/1/2. Passing the raw bits on
+// labelled every read-only descriptor "write" and every read-write one
+// "read-write", which is exactly what a person checking a file's holders
+// would act on.
+func darwinAccess(flags uint32) string {
+	switch flags & 3 {
+	case 1:
+		return "read"
+	case 2:
+		return "write"
+	case 3:
+		return "read-write"
+	default:
+		return ""
+	}
 }
 
 func darwinHandleType(fdType uint32) string {

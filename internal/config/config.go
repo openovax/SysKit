@@ -32,6 +32,11 @@ const (
 	MaxWindowDimension = 10000
 )
 
+// DefaultRefreshInterval is the period live data collects at, chosen from a
+// measured cost: one overview collection is about 320 ms of CPU here, so one
+// second would keep a third of a core busy and two seconds a sixth.
+const DefaultRefreshInterval = 2 * time.Second
+
 // Window is the size a window opens at, and the size it is remembered with.
 type Window struct {
 	Width  int `yaml:"width"`
@@ -40,9 +45,10 @@ type Window struct {
 
 // Config is the whole settings file.
 type Config struct {
-	// AutoRefresh starts the app collecting periodically. Off by default:
-	// a system tool that scans whether or not it is watched is the load it
-	// exists to find.
+	// AutoRefresh starts the app collecting periodically. On by default: a
+	// system tool that shows a still picture while the machine moves is
+	// reporting history. Collection pauses while the window is hidden or in
+	// the background, so being live costs nothing while nobody is looking.
 	AutoRefresh bool `yaml:"auto_refresh"`
 	// RefreshInterval is the period of auto-refresh.
 	RefreshInterval Duration `yaml:"refresh_interval"`
@@ -75,10 +81,17 @@ var Themes = []string{ThemeSystem, ThemeLight, ThemeDark}
 // asked shows history while claiming to show the machine. The refresh pauses
 // whenever the window is hidden or inactive, so being live costs nothing
 // while nobody is looking.
+//
+// The period is two seconds because the cost was measured rather than
+// guessed. One collection of the overview - every process, every socket -
+// takes about 120 ms of wall time and 320 ms of CPU on a machine with 650
+// processes, so at one second the tool holds a third of a core to watch the
+// machine, and at two seconds a sixth. That is the difference between a
+// monitor and the load it reports.
 func Default() Config {
 	return Config{
 		AutoRefresh:     true,
-		RefreshInterval: Duration(time.Second),
+		RefreshInterval: Duration(DefaultRefreshInterval),
 		Tab:             "overview",
 		Theme:           ThemeSystem,
 		Language:        "",
@@ -120,7 +133,7 @@ func (c Config) Normalised() Config {
 		c.Theme = ThemeSystem
 	}
 	if c.RefreshInterval <= 0 {
-		c.RefreshInterval = Duration(2 * time.Second)
+		c.RefreshInterval = Duration(DefaultRefreshInterval)
 	}
 	if c.Tab == "" {
 		c.Tab = "overview"

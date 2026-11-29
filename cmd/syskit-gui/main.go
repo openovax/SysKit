@@ -3,13 +3,12 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"log"
 	"os"
-	"os/signal"
+	"sync/atomic"
 
 	"github.com/egoist/mygo"
 
@@ -75,12 +74,14 @@ func main() {
 		view.Publish(event)
 	})
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
-	go func() {
-		<-ctx.Done()
-		view.Close()
-	}()
+	// A quit has to be told apart from the close button, which hides the
+	// window to the tray instead. Both arrive as a window close, and a quit
+	// that the close handler prevented is a quit that never happened: the
+	// app kept running with no window, from the tray's Quit, Cmd-Q and a
+	// signal alike. MyGo runs the quit sequence itself, for Cmd-Q and for
+	// SIGINT or SIGTERM, so the flag is what its own close goes through.
+	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) { quitting.Store(true) })
+	mygo.App.OnQuitCanceled(func() { quitting.Store(false) })
 
 	mygo.App.WhenReady(func() {
 		width, height := settings.Window.Width, settings.Window.Height
@@ -103,6 +104,10 @@ func main() {
 
 		// The first page has nothing to draw until it is asked for.
 		view.Refresh()
+		// Live refresh runs beside the frames from here on, on the period
+		// the settings chose, so that it follows the clock rather than the
+		// pointer.
+		view.StartRefresh()
 
 		// The tray keeps the tool one click away after the window is
 		// closed: a system inspector is something a person returns to all
@@ -125,7 +130,7 @@ func main() {
 			// close then goes ahead and the app ends with its window, which
 			// is what the close button means when there is nowhere to hide
 			// to.
-			if window.tray == nil {
+			if !hidesOnClose(window.tray != nil, quitting.Load()) {
 				return
 			}
 			e.PreventDefault()
@@ -204,6 +209,17 @@ func launchExitCode(err error) int {
 	}
 	return 2
 }
+
+// quitting records that MyGo's quit sequence is running, so that the window
+// close it performs is not taken for the close button and prevented.
+var quitting atomic.Bool
+
+// hidesOnClose reports whether a close means "hide to the tray" rather than
+// "the app is ending". The close button hides, because the tray can bring
+// the window back; the close a quit performs must go through, because a
+// prevented one cancels the quit. Without a tray there is nothing to hide
+// to, and the close quits as it did before the tray existed.
+func hidesOnClose(hasTray, quitting bool) bool { return hasTray && !quitting }
 
 // structWindow keeps the window and the tray, so that either can bring the
 // window back.

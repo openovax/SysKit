@@ -34,6 +34,7 @@ var (
 	iconSpinner  *ui.SVG
 	iconStop     *ui.SVG
 	iconInfo     *ui.SVG
+	iconLogo     *ui.SVG
 )
 
 // icons parses them all, once.
@@ -57,6 +58,14 @@ func icons() {
 		iconSpinner = icon(`<path d="M8 1.5a6.5 6.5 0 1 0 6.5 6.5"/>`)
 		iconStop = icon(`<rect x="3.5" y="3.5" width="9" height="9" rx="1.5"/>`)
 		iconInfo = icon(`<circle cx="8" cy="8" r="6"/><path d="M8 7v4"/><circle cx="8" cy="5" r="0.6"/>`)
+		// The app's own mark, in the colors the app icon is drawn from
+		// rather than currentColor: the plate stays dark in both
+		// appearances, as the icon on a dock or in a window list does.
+		iconLogo = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">` +
+			`<rect x="0.96" y="0.96" width="14.08" height="14.08" rx="3.2" fill="#1C1C1E"/>` +
+			`<polyline points="2.88,8.32 5.44,8.32 6.72,4.8 8.64,11.84 9.92,8.32 13.12,8.32"` +
+			` fill="none" stroke="#4ED18C" stroke-width="1.44" stroke-linecap="round" stroke-linejoin="round"/>` +
+			`</svg>`))
 	})
 }
 

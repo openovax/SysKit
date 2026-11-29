@@ -34,11 +34,10 @@ func TestAFrontWindowCollectsOnItsOwn(t *testing.T) {
 
 	h.tester.SetWindowHidden(false)
 	h.tester.SetWindowActive(true)
-	h.tester.Advance(time.Second)
-	h.settle(t)
+	h.tick(t)
 
 	if got := h.system.processScanCount(); got <= before {
-		t.Errorf("%d scans after a second with the window in front, want more than %d",
+		t.Errorf("%d scans with the window in front, want more than %d",
 			got, before)
 	}
 }
@@ -52,8 +51,7 @@ func TestAHiddenWindowStopsCollecting(t *testing.T) {
 
 	before := h.system.processScanCount()
 	for i := 0; i < 3; i++ {
-		h.tester.Advance(time.Second)
-		h.tester.Frame()
+		h.tick(t)
 	}
 	if got := h.system.processScanCount(); got != before {
 		t.Errorf("%d scans while hidden, want none", got-before)
@@ -68,8 +66,7 @@ func TestABackgroundWindowStopsCollecting(t *testing.T) {
 
 	before := h.system.processScanCount()
 	for i := 0; i < 3; i++ {
-		h.tester.Advance(time.Second)
-		h.tester.Frame()
+		h.tick(t)
 	}
 	if got := h.system.processScanCount(); got != before {
 		t.Errorf("%d scans while another window is in front, want none", got-before)
@@ -111,31 +108,30 @@ func TestThePortPageLoadsTheProcessesItsTreeGroupsBy(t *testing.T) {
 	h.app.Model.SetRefreshInterval(time.Second)
 	h.tester.SetWindowHidden(false)
 	h.tester.SetWindowActive(true)
-	h.tester.Frame()
-
-	h.tester.Advance(time.Second)
-	h.settle(t)
+	h.tick(t)
 
 	if !h.app.Model.Processes().Loaded {
 		t.Error("the port page never collected the processes its tree groups by")
 	}
 }
 
-func TestTheRefreshChainKeepsItsOwnClock(t *testing.T) {
-	// The chain must not be pushed out by frames that arrive for other
-	// reasons, as a pointer moving across the window causes.
+func TestOnlyTheClockCollects(t *testing.T) {
+	// Frames arrive for other reasons - a pointer moving, a click - and none
+	// of them is a collection: the tick is.
 	h := liveHarness(t)
 	before := h.system.processScanCount()
 
 	for i := 0; i < 6; i++ {
 		h.tester.Advance(80 * time.Millisecond)
-		h.app.Model.Apply(desktop.StartedEvent{What: desktop.KindProcesses, Gen: uint64(i + 100)})
+		h.tester.Move(float32(80*i), 60)
 		h.tester.Frame()
 	}
-	h.tester.Advance(600 * time.Millisecond)
-	h.settle(t)
+	if got := h.system.processScanCount(); got != before {
+		t.Errorf("%d scans from frames alone, want none", got-before)
+	}
 
+	h.tick(t)
 	if got := h.system.processScanCount(); got <= before {
-		t.Errorf("no scan after a second of clock with frames in between: %d -> %d", before, got)
+		t.Errorf("no scan on a tick: %d -> %d", before, got)
 	}
 }

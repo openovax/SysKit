@@ -24,14 +24,18 @@ func newPortCommand(container *app.Container, options *globalOptions) *cobra.Com
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(command *cobra.Command, args []string) error {
 			filter := service.PortFilter{Protocol: "all"}
+			// Naming one port asks a yes/no question; listing everything
+			// with a port filter asks for a table that may be empty.
+			required := false
 			if len(args) == 1 {
 				port, err := parsePortNumber(args[0])
 				if err != nil {
 					return err
 				}
 				filter.Port = &port
+				required = true
 			}
-			return listPorts(command, container, options, filter, nil)
+			return listPorts(command, container, options, filter, nil, required)
 		},
 	}
 	command.AddCommand(newPortListCommand(container, options))
@@ -71,7 +75,7 @@ func newPortListCommand(container *app.Container, options *globalOptions) *cobra
 			if err != nil {
 				return err
 			}
-			return listPorts(command, container, options, filter, &query)
+			return listPorts(command, container, options, filter, &query, false)
 		},
 	}
 	command.Flags().String("protocol", "all", "protocol filter: all, tcp, or udp")
@@ -80,7 +84,7 @@ func newPortListCommand(container *app.Container, options *globalOptions) *cobra
 	return command
 }
 
-func listPorts(command *cobra.Command, container *app.Container, options *globalOptions, filter service.PortFilter, query *string) error {
+func listPorts(command *cobra.Command, container *app.Container, options *globalOptions, filter service.PortFilter, query *string, required bool) error {
 	ctx, cancel := context.WithTimeout(command.Context(), options.timeout)
 	defer cancel()
 	result, err := container.Network.ListPorts(ctx)
@@ -90,6 +94,12 @@ func listPorts(command *cobra.Command, container *app.Container, options *global
 	result.Data = service.FilterPorts(result.Data, filter)
 	if query != nil {
 		result.Data = service.FilterPortsByQuery(result.Data, service.ParseQuery(*query))
+	}
+	// An empty answer to "who holds port 8080" is worth saying out loud:
+	// headers alone read as a broken table, and a zero exit would tell a
+	// script the port was found.
+	if required && len(result.Data) == 0 && filter.Port != nil {
+		return fmt.Errorf("%w %d", errNoListener, *filter.Port)
 	}
 	return writeList(command, result, renderPortList, export.Spec[domain.Port]{Columns: portColumns})
 }

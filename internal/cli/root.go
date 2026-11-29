@@ -64,3 +64,18 @@ func Execute(ctx context.Context, version string) error {
 	command.SetArgs(os.Args[1:])
 	return command.ExecuteContext(ctx)
 }
+
+// group is a command whose children do the work. Run with no argument it
+// prints its help; run with a word that names no child it reports that,
+// rather than answering a typo with a successful help page that a script
+// reads as the command having run.
+func group(use, short string) *cobra.Command {
+	return &cobra.Command{
+		Use:   use,
+		Short: short,
+		Args:  cobra.NoArgs,
+		RunE: func(command *cobra.Command, _ []string) error {
+			return command.Help()
+		},
+	}
+}

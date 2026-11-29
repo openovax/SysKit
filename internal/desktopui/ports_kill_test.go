@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"syskit/internal/desktop"
 	"syskit/internal/domain"
@@ -45,18 +46,29 @@ func TestThePortPageShowsProgramsWithTheirPorts(t *testing.T) {
 	h.tester.Frame()
 
 	texts := strings.Join(h.texts(), " ")
-	// The program is a folder row, and both helpers' ports are under it.
+	// The program is a folder row, and its count says what is under it.
 	if !strings.Contains(texts, "Google Chrome") {
 		t.Errorf("the browser is not on the page: %v", h.texts())
 	}
-	for _, port := range []string{"9222", "9223", "3000"} {
-		if !strings.Contains(texts, port) {
-			t.Errorf("port %s is not on the page: %v", port, h.texts())
-		}
-	}
-	// Folders start open, so the ports are visible without a click.
 	if !strings.Contains(texts, "2 ports") {
 		t.Errorf("the folder does not gather both helpers' ports: %v", h.texts())
+	}
+	// Groups start folded: the page opens on the programs, and a port
+	// appears when a person opens the program that holds it.
+	for _, port := range []string{"9222", "9223", "3000"} {
+		if strings.Contains(texts, port) {
+			t.Errorf("port %s shows without opening its program: %v", port, h.texts())
+		}
+	}
+
+	// Opened, the tree shows each port under its program and process.
+	openAllGroups(h, buildTreeFor(h))
+	h.tester.Frame()
+	texts = strings.Join(h.texts(), " ")
+	for _, port := range []string{"9222", "9223", "3000"} {
+		if !strings.Contains(texts, port) {
+			t.Errorf("port %s is not on the opened page: %v", port, h.texts())
+		}
 	}
 }
 
@@ -79,6 +91,8 @@ func TestThePortTreeShowsProgramsThenProcessesThenPorts(t *testing.T) {
 		}, Complete: true},
 	})
 	h.app.Model.SetTab(desktop.TabPorts)
+	h.tester.Frame()
+	openAllGroups(h, buildTreeFor(h))
 	h.tester.Frame()
 
 	texts := strings.Join(h.texts(), " ")
@@ -131,6 +145,40 @@ func TestTerminateOpensAConfirmationNamingTheProcess(t *testing.T) {
 	h.system.mu.Unlock()
 	if calls != 0 {
 		t.Errorf("%d terminations before confirming, want none", calls)
+	}
+}
+
+func TestTheConfirmationNamesTheCommandLineTheTableLeavesOut(t *testing.T) {
+	h := newHarness(t, nil)
+	const cmdline = "node --inspect server.js"
+	h.system.mu.Lock()
+	h.system.processes = []domain.Process{{
+		PID: 4321, Name: "node", Username: "dev", Cmdline: cmdline,
+	}}
+	h.system.mu.Unlock()
+
+	h.app.Model.SetTab(desktop.TabProcesses)
+	// The periodic list carries no command line: the confirmation has to
+	// read the process in full to tell one "node" from another.
+	h.app.Model.Apply(desktop.ProcessesLoadedEvent{
+		Gen: 1,
+		Result: domain.Result[[]domain.Process]{
+			Complete: true,
+			Data:     []domain.Process{{PID: 4321, Name: "node", Username: "dev"}},
+		},
+	})
+	h.app.Model.SelectProcess("4321")
+	h.tester.Frame()
+
+	if err := h.tester.Click("Terminate"); err != nil {
+		t.Fatalf("click Terminate: %v", err)
+	}
+	if !waitForProcessDetail(h, "4321", 2*time.Second) {
+		t.Fatal("the confirmation asked for no full read")
+	}
+	h.tester.Frame()
+	if texts := strings.Join(h.texts(), " "); !strings.Contains(texts, cmdline) {
+		t.Errorf("the confirmation does not name the command line: %v", h.texts())
 	}
 }
 

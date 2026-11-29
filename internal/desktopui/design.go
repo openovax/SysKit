@@ -38,7 +38,7 @@ var metrics = design{
 	CardRadius:    12,
 	ControlRadius: 8,
 	RowHeight:     34,
-	SidebarWidth:  208,
+	SidebarWidth:  184,
 }
 
 // palette is the colours derived from a theme, so that a page asks for "a

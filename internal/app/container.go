@@ -31,7 +31,7 @@ func NewContainerWithSystem(system ports.System) *Container {
 		Network:    service.NewNetworkService(system, processes),
 		Files:      service.NewFileServiceWithProcessService(system, processes),
 		Handles:    service.NewHandleServiceWithProcessService(system, processes),
-		Overview:   service.NewOverviewService(system),
+		Overview:   service.NewOverviewService(processes, system),
 		Doctor:     service.NewDoctorService(system),
 		Terminator: service.NewTerminator(system),
 	}

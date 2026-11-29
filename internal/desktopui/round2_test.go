@@ -99,30 +99,39 @@ func TestARefreshKeepsTheTableInsteadOfBlankngIt(t *testing.T) {
 	if strings.Contains(texts, "Loading") || strings.Contains(texts, "加载中") {
 		t.Errorf("a refresh showed the page as loading: %v", h.texts())
 	}
-	if !h.app.pageRefreshing() {
-		t.Error("the page does not report that it is refreshing")
+	if !h.app.Model.Processes().Refreshing {
+		t.Error("the section does not report that it is refreshing")
 	}
 }
 
-func TestClickingAParentRowCollapsesIt(t *testing.T) {
-	// The report: a click on an expanded process did nothing. The view
-	// reopened every group on every frame, so the click was undone at once.
+func TestGroupsStartClosedAndFollowThePerson(t *testing.T) {
+	// Groups start folded: the page opens on the applications that hold
+	// ports, and a person opens the one they want to read. After that the
+	// group follows them: opened stays open, closed stays closed, instead of
+	// the next frame undoing the click.
 	h := portPageHarness(t)
 
 	tree := buildTreeFor(h)
 	appKey := tree.Roots[0].Key
-	if !h.app.portsTree.Open.Has(appKey) {
-		t.Fatalf("the program is not open to begin with: %v", h.app.portsTree.Open)
+	if h.app.portsTree.Open.Has(appKey) {
+		t.Fatalf("the program started open: %v", h.app.portsTree.Open)
 	}
 
-	// What a click on the arrow does.
+	// What a click on the arrow does, opening it.
+	h.app.portsTree.Open.Add(appKey)
+	h.tester.Frame()
+	if !h.app.portsTree.Open.Has(appKey) {
+		t.Error("the group the person opened closed itself on the next frame")
+	}
+
+	// What a second click does, closing it again.
 	h.app.portsTree.Open.Remove(appKey)
 	h.tester.Frame()
 	if h.app.portsTree.Open.Has(appKey) {
 		t.Error("the group reopened itself on the next frame")
 	}
 
-	// A second frame leaves it closed: opening is once, not every frame.
+	// A second frame leaves it closed: nothing opens groups on its own.
 	h.tester.Frame()
 	if h.app.portsTree.Open.Has(appKey) {
 		t.Error("the group reopened on a later frame")
@@ -144,6 +153,8 @@ func TestPortTreeLeavesReadAsAddressesAndProcessesAsNames(t *testing.T) {
 	// The report: every child read "All interfaces". The tree was missing
 	// the process level, so the address was all a row had to say.
 	h := portPageHarness(t)
+	openAllGroups(h, buildTreeFor(h))
+	h.tester.Frame()
 	texts := strings.Join(h.texts(), " ")
 
 	// A port reads as its endpoint, the way lsof and netstat print it: a

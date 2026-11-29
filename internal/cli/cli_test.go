@@ -48,6 +48,7 @@ type fakeSystem struct {
 	connections    []domain.Connection
 	files          []domain.FileOwner
 	handles        []domain.Handle
+	networkUsage   []domain.ProcessNetworkUsage
 	listErr        error
 	getErr         error
 	portsErr       error
@@ -183,6 +184,10 @@ func (s *fakeSystem) ListProcessHandles(ctx context.Context, pid int32) ([]domai
 		return nil, err
 	}
 	return append([]domain.Handle(nil), s.handles...), s.handleErr
+}
+
+func (s *fakeSystem) ProcessNetworkUsage(context.Context) ([]domain.ProcessNetworkUsage, error) {
+	return append([]domain.ProcessNetworkUsage(nil), s.networkUsage...), nil
 }
 
 func executeCommand(t *testing.T, args ...string) (string, string, error) {
@@ -697,6 +702,47 @@ func TestPortListTableColumnsAndIPv6Endpoint(t *testing.T) {
 	requireContains(t, stdout, "PROTOCOL", "LOCAL ENDPOINT", "PID", "PROCESS", "STATE", "tcp", "[::1]:8080", "10", "server", "LISTEN")
 }
 
+func TestPortQueryWithoutAListenerIsNotFound(t *testing.T) {
+	for _, jsonMode := range []bool{false, true} {
+		t.Run(fmt.Sprintf("json=%v", jsonMode), func(t *testing.T) {
+			system := &fakeSystem{ports: []domain.Port{
+				{Protocol: "tcp", LocalAddr: "127.0.0.1", LocalPort: 8080, PID: 10},
+			}}
+			args := []string{"port", "54321"}
+			if jsonMode {
+				args = append(args, "--json")
+			}
+			stdout, stderr, err := executeWithSystem(t, system, Options{Version: "test"}, args...)
+			if err == nil {
+				t.Fatal("want an error for a port nothing listens on")
+			}
+			if !strings.Contains(err.Error(), "no process holds port 54321") {
+				t.Fatalf("error = %q, want it to name the port", err)
+			}
+			if code := ExitCode(err); code != 5 {
+				t.Fatalf("exit code = %d, want 5", code)
+			}
+			if stdout != "" || stderr != "" {
+				t.Fatalf("stdout = %q, stderr = %q; want no table", stdout, stderr)
+			}
+			if system.portCalls != 1 {
+				t.Fatalf("ListPorts calls = %d, want 1", system.portCalls)
+			}
+		})
+	}
+}
+
+func TestPortQueryKeepsAFilteredListEmptyWithoutAnError(t *testing.T) {
+	system := &fakeSystem{ports: []domain.Port{
+		{Protocol: "tcp", LocalAddr: "127.0.0.1", LocalPort: 8080, PID: 10},
+	}}
+	stdout, _, err := executeWithSystem(t, system, Options{Version: "test"}, "port", "list", "--port", "54321")
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireContains(t, stdout, "PROTOCOL", "LOCAL ENDPOINT", "PID", "PROCESS", "STATE")
+}
+
 func TestPartialWarningsGoToStderrInBothModes(t *testing.T) {
 	for _, jsonMode := range []bool{false, true} {
 		t.Run(fmt.Sprintf("json=%v", jsonMode), func(t *testing.T) {
@@ -1138,6 +1184,7 @@ func TestExitCode(t *testing.T) {
 		{name: "canceled", err: context.Canceled, want: 4},
 		{name: "deadline", err: fmt.Errorf("wrapped: %w", context.DeadlineExceeded), want: 4},
 		{name: "process not found", err: fmt.Errorf("wrapped: %w", domain.ErrProcessNotFound), want: 5},
+		{name: "port not found", err: fmt.Errorf("wrapped: %w", errNoListener), want: 5},
 		{name: "other", err: collection, want: 1},
 		{name: "collection", err: newCollectionError(collection), want: 6},
 		{name: "collection sentinel", err: newCollectionError(fmt.Errorf("scan: %w", domain.ErrPermissionDenied)), want: 2},
@@ -1343,5 +1390,30 @@ func TestProcessTableShowsUnknownForWithheldMetrics(t *testing.T) {
 	}
 	if got := strings.Count(info.String(), "unknown"); got != 5 {
 		t.Errorf("info has %d unknown fields, want 5:\n%s", got, info.String())
+	}
+}
+
+func TestAMistypedGroupCommandIsAnError(t *testing.T) {
+	// A group with nothing to do used to answer a typo with its help page
+	// and exit 0, which a script reads as the command having run.
+	for _, group := range []string{"process", "network", "file", "handle"} {
+		stdout, _, err := executeCommand(t, group, "bogus")
+		if err == nil {
+			t.Errorf("syskit %s bogus succeeded: %q", group, stdout)
+			continue
+		}
+		if !strings.Contains(err.Error(), "unknown command") {
+			t.Errorf("syskit %s bogus: %v", group, err)
+		}
+	}
+	// The bare group still explains itself, and still exits zero.
+	for _, group := range []string{"process", "network", "file", "handle"} {
+		stdout, _, err := executeCommand(t, group)
+		if err != nil {
+			t.Errorf("syskit %s: %v", group, err)
+		}
+		if !strings.Contains(stdout, group) {
+			t.Errorf("syskit %s prints no help: %q", group, stdout)
+		}
 	}
 }

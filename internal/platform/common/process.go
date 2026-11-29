@@ -43,6 +43,26 @@ type processSource interface {
 	TotalMemoryWithContext(context.Context) (uint64, error)
 }
 
+// processDetail says how much of each process a scan reads: a summary of
+// what a dashboard ranks, the fields a table of names, parents and owners
+// shows, or everything, including the command line and the thread count
+// that only a details card and a confirmation display.
+type processDetail uint8
+
+const (
+	detailSummary processDetail = iota
+	detailTable
+	detailFull
+)
+
+// bulkProcessSource is a source that reads every process of the machine in
+// fewer calls than one process at a time would: the fields all processes
+// share in one pass, and the rest only where it differs. The generic path
+// below is what a source without it falls back to.
+type bulkProcessSource interface {
+	ListProcesses(context.Context, processDetail) ([]domain.Process, error)
+}
+
 type ProcessProvider struct {
 	source  processSource
 	workers int
@@ -53,7 +73,7 @@ var _ processSource = gopsutilProcessSource{}
 
 func NewProcessProvider() *ProcessProvider {
 	return &ProcessProvider{
-		source:  gopsutilProcessSource{},
+		source:  newProcessSource(),
 		workers: min(runtime.GOMAXPROCS(0), maxProcessWorkers),
 	}
 }
@@ -84,8 +104,31 @@ func (gopsutilProcessSource) TotalMemoryWithContext(ctx context.Context) (uint64
 }
 
 func (p *ProcessProvider) ListProcesses(ctx context.Context) ([]domain.Process, error) {
+	return p.listProcesses(ctx, detailFull)
+}
+
+// ListProcessSummaries reads only the fields a dashboard ranks processes by.
+func (p *ProcessProvider) ListProcessSummaries(ctx context.Context) ([]domain.Process, error) {
+	return p.listProcesses(ctx, detailSummary)
+}
+
+// ListProcessTable reads the fields a table of names, parents, owners,
+// state and the counters shows.
+//
+// The command line and the thread count are left out because no column
+// shows them: reading them for every process on every refresh was most of
+// the scan's cost, and they answer a details card and a termination
+// confirmation, which read them for one process when one is asked about.
+func (p *ProcessProvider) ListProcessTable(ctx context.Context) ([]domain.Process, error) {
+	return p.listProcesses(ctx, detailTable)
+}
+
+func (p *ProcessProvider) listProcesses(ctx context.Context, detail processDetail) ([]domain.Process, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	if bulk, ok := p.source.(bulkProcessSource); ok {
+		return bulk.ListProcesses(ctx, detail)
 	}
 	pids, err := readWithContext(ctx, p.source.PidsWithContext)
 	if err != nil {
@@ -123,7 +166,7 @@ func (p *ProcessProvider) ListProcesses(ctx context.Context) ([]domain.Process, 
 				if ctx.Err() != nil {
 					return
 				}
-				process, vanished, readErr := p.readProcess(ctx, pid, totalMemory)
+				process, vanished, readErr := p.readProcess(ctx, pid, totalMemory, detail)
 				if ctx.Err() != nil {
 					return
 				}
@@ -177,7 +220,7 @@ func (p *ProcessProvider) GetProcess(ctx context.Context, pid int32) (*domain.Pr
 		return nil, err
 	}
 	totalMemory, memoryErr := readWithContext(ctx, p.source.TotalMemoryWithContext)
-	process, vanished, readErr := p.readProcess(ctx, pid, totalMemory)
+	process, vanished, readErr := p.readProcess(ctx, pid, totalMemory, detailFull)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -243,6 +286,18 @@ func (p *ProcessProvider) TerminateProcess(ctx context.Context, pid int32, kind 
 	return nil
 }
 
+// firstNonZero returns the first counter that reported a value. The two
+// shapes of I/O counters a platform may offer are not both filled in
+// everywhere, and a zero means "not reported" rather than "none".
+func firstNonZero(values ...uint64) uint64 {
+	for _, value := range values {
+		if value != 0 {
+			return value
+		}
+	}
+	return 0
+}
+
 // discardInvalidPIDs drops the IDs that name no process.
 func discardInvalidPIDs(pids []int32) []int32 {
 	valid := pids[:0]
@@ -261,7 +316,7 @@ func mapProcessTerminationError(pid int32, err error) error {
 	return fmt.Errorf("terminate process %d: %w", pid, err)
 }
 
-func (p *ProcessProvider) readProcess(ctx context.Context, pid int32, totalMemory uint64) (*domain.Process, bool, error) {
+func (p *ProcessProvider) readProcess(ctx context.Context, pid int32, totalMemory uint64, detail processDetail) (*domain.Process, bool, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, false, err
 	}
@@ -320,17 +375,21 @@ func (p *ProcessProvider) readProcess(ctx context.Context, pid int32, totalMemor
 	if recordError("executable", err, false) {
 		return nil, true, nil
 	}
-	process.Cmdline, err = readWithContext(ctx, handle.CmdlineWithContext)
-	if recordError("command line", err, false) {
-		return nil, true, nil
+	if detail == detailFull {
+		process.Cmdline, err = readWithContext(ctx, handle.CmdlineWithContext)
+		if recordError("command line", err, false) {
+			return nil, true, nil
+		}
 	}
-	process.PPID, err = readWithContext(ctx, handle.PpidWithContext)
-	if recordError("parent PID", err, false) {
-		return nil, true, nil
-	}
-	process.Username, err = readWithContext(ctx, handle.UsernameWithContext)
-	if recordError("username", err, false) {
-		return nil, true, nil
+	if detail >= detailTable {
+		process.PPID, err = readWithContext(ctx, handle.PpidWithContext)
+		if recordError("parent PID", err, false) {
+			return nil, true, nil
+		}
+		process.Username, err = readWithContext(ctx, handle.UsernameWithContext)
+		if recordError("username", err, false) {
+			return nil, true, nil
+		}
 	}
 	process.CPUPercent, err = readWithContext(ctx, handle.CPUPercentWithContext)
 	if err != nil {
@@ -356,12 +415,15 @@ func (p *ProcessProvider) readProcess(ctx context.Context, pid int32, totalMemor
 		}
 	}
 
-	process.Threads, err = readWithContext(ctx, handle.NumThreadsWithContext)
-	if err != nil {
-		metricsUnknown = true
-	}
-	if recordError("thread count", err, false) {
-		return nil, true, nil
+	process.Threads, err = 0, nil
+	if detail == detailFull {
+		process.Threads, err = readWithContext(ctx, handle.NumThreadsWithContext)
+		if err != nil {
+			metricsUnknown = true
+		}
+		if recordError("thread count", err, false) {
+			return nil, true, nil
+		}
 	}
 	createTimeMillis, err := readWithContext(ctx, handle.CreateTimeWithContext)
 	if recordError("create time", err, true) {
@@ -374,14 +436,16 @@ func (p *ProcessProvider) readProcess(ctx context.Context, pid int32, totalMemor
 	// The state comes from a table read once per scan where the platform
 	// offers one: asking per process started a `ps` for each on macOS, which
 	// cost 3.8 ms of a 1.7 ms scan per process.
-	if statuses, ok := processStatuses(ctx, pid, handle); ok {
-		process.Status = strings.Join(statuses, ",")
-	} else {
-		statuses, err := readWithContext(ctx, handle.StatusWithContext)
-		if recordError("status", err, false) {
-			return nil, true, nil
+	if detail >= detailTable {
+		if statuses, ok := processStatuses(ctx, pid, handle); ok {
+			process.Status = strings.Join(statuses, ",")
+		} else {
+			statuses, err := readWithContext(ctx, handle.StatusWithContext)
+			if recordError("status", err, false) {
+				return nil, true, nil
+			}
+			process.Status = strings.Join(statuses, ",")
 		}
-		process.Status = strings.Join(statuses, ",")
 	}
 
 	times, err := readWithContext(ctx, handle.TimesWithContext)
@@ -401,9 +465,15 @@ func (p *ProcessProvider) readProcess(ctx context.Context, pid int32, totalMemor
 	// not a failure, since several platforms and several processes simply
 	// have none. Leaving them zero means "not reported", which the rate
 	// stays at rather than inventing a number.
+	//
+	// gopsutil reports the bytes in two shapes: ReadBytes/WriteBytes on
+	// Linux and Windows, DiskReadBytes/DiskWriteBytes where the platform
+	// distinguishes storage from all I/O. macOS reports only the latter, so
+	// reading ReadBytes alone left every disk rate on that platform at zero
+	// and the "busiest disks" ranking showing the first processes by PID.
 	if counters, ioErr := readWithContext(ctx, handle.IOCountersWithContext); ioErr == nil && counters != nil {
-		process.DiskReadBytes = counters.ReadBytes
-		process.DiskWriteBytes = counters.WriteBytes
+		process.DiskReadBytes = firstNonZero(counters.DiskReadBytes, counters.ReadBytes)
+		process.DiskWriteBytes = firstNonZero(counters.DiskWriteBytes, counters.WriteBytes)
 	}
 
 	if err := ctx.Err(); err != nil {
@@ -411,11 +481,14 @@ func (p *ProcessProvider) readProcess(ctx context.Context, pid int32, totalMemor
 	}
 	// A protected process is the platform reporting zeros without an error:
 	// on macOS RSS, threads and CPU time all read 0 for another user's
-	// process that is plainly running. All three at zero for a row that is
-	// not ours is that case, not a measurement of zero.
-	if !metricsUnknown && process.MemoryRSS == 0 && process.Threads == 0 &&
-		process.CPUTimeSeconds == 0 && process.Username != "" &&
-		process.Username != operatorUsername() {
+	// process that is plainly running. For a row that is not ours, the
+	// counters at zero are that case, not a measurement of zero. A summary
+	// has no user to compare against, so it takes the counters as read; a
+	// table reads the user but not the thread count, which is why the
+	// threads are part of the test only when they were read.
+	if detail >= detailTable && !metricsUnknown && process.MemoryRSS == 0 && process.CPUTimeSeconds == 0 &&
+		process.Username != "" && process.Username != operatorUsername() &&
+		(detail != detailFull || process.Threads == 0) {
 		metricsUnknown = true
 	}
 	process.MetricsUnknown = metricsUnknown

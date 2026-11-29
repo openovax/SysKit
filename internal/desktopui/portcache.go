@@ -44,6 +44,30 @@ func (c *portTreeCache) stale(ports []domain.Port, processes []domain.Process, s
 	return !sameIdentity(c.ports, ports) || !sameIdentity(c.processes, processes)
 }
 
+// sameRows reports whether a tree presents the rows the cached one does, in
+// the same order: the keys the outline holds, which is all its row cache
+// depends on. Values may differ - a port's state, a process's label - and
+// still draw over the same rows, so a refresh that changes only them need
+// not make the outline walk its open folders again.
+func (c *portTreeCache) sameRows(tree service.PortTree) bool {
+	if !c.filled {
+		return false
+	}
+	return sameNodeKeys(c.tree.Roots, tree.Roots)
+}
+
+func sameNodeKeys(a, b []service.PortNode) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i].Key != b[i].Key || !sameNodeKeys(a[i].Children, b[i].Children) {
+			return false
+		}
+	}
+	return true
+}
+
 // store keeps a tree with the inputs it came from.
 func (c *portTreeCache) store(tree service.PortTree, ports []domain.Port, processes []domain.Process, search string) {
 	c.tree = tree

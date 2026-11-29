@@ -54,3 +54,40 @@ func TestSamplerDoesNotCacheMissingStartTime(t *testing.T) {
 		t.Fatalf("second CPU = %v, want 5", got)
 	}
 }
+
+func TestSamplerReturnsCPUAndDiskRatesFromOneSample(t *testing.T) {
+	// The report: every disk rate read 0 B/s. CPU and disk must be read from
+	// the same previous sample; computing them one after the other used to
+	// overwrite the counters the disk rate needed.
+	sampler := NewProcessSampler()
+	start := time.Unix(100, 0)
+	sampler.Sample(domain.Process{
+		PID: 10, StartTime: start,
+		CPUTimeSeconds: 4, DiskReadBytes: 1000, DiskWriteBytes: 2000,
+	}, time.Unix(110, 0))
+
+	process := domain.Process{
+		PID: 10, StartTime: start,
+		CPUTimeSeconds: 6, DiskReadBytes: 1000 + 4096, DiskWriteBytes: 2000 + 2048,
+	}
+	cpu, read, write := sampler.Sample(process, time.Unix(112, 0))
+	if cpu != 100 {
+		t.Errorf("CPU = %v, want 100", cpu)
+	}
+	if read != 2048 {
+		t.Errorf("read rate = %v, want 2048", read)
+	}
+	if write != 1024 {
+		t.Errorf("write rate = %v, want 1024", write)
+	}
+}
+
+func TestSamplerReportsNoNegativeDiskRateAfterAReset(t *testing.T) {
+	sampler := NewProcessSampler()
+	start := time.Unix(100, 0)
+	sampler.Sample(domain.Process{PID: 10, StartTime: start, DiskReadBytes: 5000, DiskWriteBytes: 5000}, time.Unix(110, 0))
+	_, read, write := sampler.Sample(domain.Process{PID: 10, StartTime: start, DiskReadBytes: 100, DiskWriteBytes: 200}, time.Unix(111, 0))
+	if read != 0 || write != 0 {
+		t.Errorf("rates after a reset = %v/%v, want 0/0", read, write)
+	}
+}

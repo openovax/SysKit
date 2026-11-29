@@ -16,7 +16,19 @@ import (
 func (a *App) exportCurrentNow() {
 	switch a.Model.Tab() {
 	case desktop.TabProcesses:
-		rows := a.Model.ProcessRows()
+		// The periodic list carries the fields the table shows, and the CSV
+		// has a command line column: one full read here keeps the file whole,
+		// and the search the person typed still decides its rows.
+		services := a.services()
+		if services == nil {
+			return
+		}
+		result, err := services.Processes.ListProcesses(a.ctx)
+		if err != nil {
+			a.report("Export failed", err)
+			return
+		}
+		rows := a.Model.ProcessRowsFrom(result.Data)
 		items := make([]domain.Process, len(rows))
 		for i, row := range rows {
 			items[i] = row.Process

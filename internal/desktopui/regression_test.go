@@ -40,10 +40,12 @@ func TestSwitchingToACollectedPageDoesNotScanAgain(t *testing.T) {
 		t.Fatalf("the first visit did not collect: %v", h.texts())
 	}
 
-	before := h.system.processScanCount()
-
-	// Leave and come back, with no refresh button pressed.
-	h.click(t, "Ports")
+	// Leave and come back, with no refresh button pressed. The network page
+	// collects nothing of the process list, so what the process page holds
+	// on return is still its own full collection. (The ports page is the
+	// other case: its tree collects the list as summaries, so returning from
+	// there does collect again, for the columns the summary lacks.)
+	h.click(t, "Network")
 	h.settle(t)
 	returning := h.system.processScanCount()
 
@@ -53,9 +55,6 @@ func TestSwitchingToACollectedPageDoesNotScanAgain(t *testing.T) {
 	if got := h.system.processScanCount(); got != returning {
 		t.Errorf("%d scans on returning to a page that held rows, want none", got-returning)
 	}
-	// The port page scans processes because its tree needs their names,
-	// which is a collection of the port page, not of this return.
-	_ = before
 	if !h.hasText("node") {
 		t.Errorf("the page lost its rows: %v", h.texts())
 	}
@@ -122,6 +121,9 @@ func TestThePortPageOffersStoppingTheOwner(t *testing.T) {
 		}, Complete: true},
 	})
 	h.app.Model.SetTab(desktop.TabPorts)
+	// The page opens with its groups folded, so the row is looked at after
+	// opening one, as a person would.
+	openAllGroups(h, buildTreeFor(h))
 	h.tester.Frame()
 
 	// One per port row, so a row can be freed where it is read.
@@ -232,4 +234,19 @@ func buildTreeFor(h *harness) service.PortTree {
 		h.app.Model.Ports().Rows,
 		h.app.Model.Processes().Rows,
 	)
+}
+
+// openAllGroups opens every group of the port tree, as a person clicking
+// the arrows would: the tests about the tree's leaves read them unfolded.
+func openAllGroups(h *harness, tree service.PortTree) {
+	var walk func(nodes []service.PortNode)
+	walk = func(nodes []service.PortNode) {
+		for _, node := range nodes {
+			if node.Kind != service.NodePort {
+				h.app.portsTree.Open.Add(node.Key)
+			}
+			walk(node.Children)
+		}
+	}
+	walk(tree.Roots)
 }

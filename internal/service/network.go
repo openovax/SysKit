@@ -16,6 +16,14 @@ type ProcessLister interface {
 	ListProcesses(context.Context) (domain.Result[[]domain.Process], error)
 }
 
+// processSummarizer is the same listing with the fields a ranking reads.
+// Naming a port's owner needs only the name and the executable, so the
+// port table asks for the summary where the source offers one: the full
+// list reads every command line and thread count, which no port row shows.
+type processSummarizer interface {
+	ListProcessSummaries(context.Context) (domain.Result[[]domain.Process], error)
+}
+
 type PortFilter struct {
 	Protocol string
 	Port     *uint32
@@ -37,32 +45,52 @@ func NewNetworkService(network ports.NetworkProvider, processes ProcessLister) *
 	}
 }
 
+// PortsWithProcesses is one collection answering both of the ports page's
+// questions: which ports are open, and which processes hold them.
+//
+// The process list is the one the port owners were named from, so returning
+// it costs the caller no second read: the page that groups ports by program
+// pays one summary scan per refresh rather than two.
+type PortsWithProcesses struct {
+	Ports domain.Result[[]domain.Port]
+	// Processes is nil when the process list could not be read at all. The
+	// ports are still returned, with a warning naming what was missed.
+	Processes *domain.Result[[]domain.Process]
+}
+
+// ListPorts collects the listening ports alone, for callers that ask only
+// that question.
 func (s *NetworkService) ListPorts(ctx context.Context) (domain.Result[[]domain.Port], error) {
+	both, err := s.ListPortsWithProcesses(ctx)
+	return both.Ports, err
+}
+
+func (s *NetworkService) ListPortsWithProcesses(ctx context.Context) (PortsWithProcesses, error) {
 	if err := ctx.Err(); err != nil {
-		return domain.Result[[]domain.Port]{}, err
+		return PortsWithProcesses{}, err
 	}
 
 	items, err := s.network.ListPorts(ctx)
 	if ctxErr := ctx.Err(); ctxErr != nil {
-		return domain.Result[[]domain.Port]{}, ctxErr
+		return PortsWithProcesses{}, ctxErr
 	}
 	if isContextError(err) {
-		return domain.Result[[]domain.Port]{}, err
+		return PortsWithProcesses{}, err
 	}
 	if err != nil && !errors.Is(err, domain.ErrPartialResult) {
-		return domain.Result[[]domain.Port]{}, err
+		return PortsWithProcesses{}, err
 	}
 	complete, warnings := networkResultStatus(err)
 
 	if err := ctx.Err(); err != nil {
-		return domain.Result[[]domain.Port]{}, err
+		return PortsWithProcesses{}, err
 	}
-	processResult, processErr := s.processes.ListProcesses(ctx)
+	processResult, processErr := readProcessesForPortNames(ctx, s.processes)
 	if ctxErr := ctx.Err(); ctxErr != nil {
-		return domain.Result[[]domain.Port]{}, ctxErr
+		return PortsWithProcesses{}, ctxErr
 	}
 	if isContextError(processErr) {
-		return domain.Result[[]domain.Port]{}, processErr
+		return PortsWithProcesses{}, processErr
 	}
 	processPartial := errors.Is(processErr, domain.ErrPartialResult)
 	if processErr != nil {
@@ -83,7 +111,7 @@ func (s *NetworkService) ListPorts(ctx context.Context) (domain.Result[[]domain.
 		executablesByPID = make(map[int32]string, len(processResult.Data))
 		for _, process := range processResult.Data {
 			if err := ctx.Err(); err != nil {
-				return domain.Result[[]domain.Port]{}, err
+				return PortsWithProcesses{}, err
 			}
 			namesByPID[process.PID] = process.Name
 			executablesByPID[process.PID] = process.Executable
@@ -94,7 +122,7 @@ func (s *NetworkService) ListPorts(ctx context.Context) (domain.Result[[]domain.
 	unresolved := 0
 	for i := range result {
 		if err := ctx.Err(); err != nil {
-			return domain.Result[[]domain.Port]{}, err
+			return PortsWithProcesses{}, err
 		}
 		if result[i].PID != 0 {
 			if name, ok := namesByPID[result[i].PID]; ok {
@@ -136,19 +164,25 @@ func (s *NetworkService) ListPorts(ctx context.Context) (domain.Result[[]domain.
 		return result[i].PID < result[j].PID
 	})
 	if sortErr != nil {
-		return domain.Result[[]domain.Port]{}, sortErr
+		return PortsWithProcesses{}, sortErr
 	}
 	if err := ctx.Err(); err != nil {
-		return domain.Result[[]domain.Port]{}, err
+		return PortsWithProcesses{}, err
 	}
 
-	return domain.Result[[]domain.Port]{
-		Data:        result,
-		CollectedAt: s.now().UTC(),
-		Source:      s.source,
-		Complete:    complete,
-		Warnings:    warnings,
-	}, nil
+	both := PortsWithProcesses{
+		Ports: domain.Result[[]domain.Port]{
+			Data:        result,
+			CollectedAt: s.now().UTC(),
+			Source:      s.source,
+			Complete:    complete,
+			Warnings:    warnings,
+		},
+	}
+	if processErr == nil || processPartial {
+		both.Processes = &processResult
+	}
+	return both, nil
 }
 
 func (s *NetworkService) ListConnections(ctx context.Context) (domain.Result[[]domain.Connection], error) {
@@ -190,6 +224,15 @@ func FilterPorts(items []domain.Port, filter PortFilter) []domain.Port {
 		filtered = append(filtered, item)
 	}
 	return filtered
+}
+
+// readProcessesForPortNames reads the process rows a port table needs to
+// name and group its owners, by the cheapest path the source offers.
+func readProcessesForPortNames(ctx context.Context, processes ProcessLister) (domain.Result[[]domain.Process], error) {
+	if summarizer, ok := processes.(processSummarizer); ok {
+		return summarizer.ListProcessSummaries(ctx)
+	}
+	return processes.ListProcesses(ctx)
 }
 
 func networkResultStatus(err error) (bool, []string) {

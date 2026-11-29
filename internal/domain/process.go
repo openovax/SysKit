@@ -20,14 +20,18 @@ type Process struct {
 	// zeros, not measurements, and every renderer shows them as unknown
 	// rather than as 0.
 	MetricsUnknown bool `json:"metrics_unknown,omitempty"`
-	// CPUTimeSeconds and the disk counters are cumulative totals the
-	// platform reports, kept for the sampler to turn into rates. They are
-	// not part of the model's public shape: what a person reads is the rate.
+	// CPUTimeSeconds is a cumulative total the platform reports, kept for
+	// the sampler to turn into a rate. It is not part of the model's public
+	// shape: what a person reads is the rate.
 	CPUTimeSeconds float64 `json:"-"`
-	DiskReadBytes  uint64  `json:"-"`
-	DiskWriteBytes uint64  `json:"-"`
+	// DiskReadBytes and DiskWriteBytes are the cumulative counters the
+	// platform reports, as bytes since the process started. The overview
+	// ranks by them because a total is meaningful on the first scan, while
+	// a rate needs an earlier sample that a one-shot collection never took.
+	DiskReadBytes  uint64 `json:"disk_read_bytes"`
+	DiskWriteBytes uint64 `json:"disk_write_bytes"`
 	// DiskReadRate and DiskWriteRate are bytes per second since the last
-	// sample, which is what a page shows.
+	// sample, for readers that want current throughput.
 	DiskReadRate  float64 `json:"disk_read_rate"`
 	DiskWriteRate float64 `json:"disk_write_rate"`
 }

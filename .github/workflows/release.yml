@@ -133,33 +133,15 @@ jobs:
         shell: bash
         run: bash scripts/package.sh "${{ matrix.platforms }}"
 
-      # Only the installers, archives and the CLI are published. The rest
-      # of a build directory (PKGBUILD, icons, .desktop, install.sh and
-      # the bare executables) is scaffolding: it lives inside the packages
-      # or only works beside an archive with its original name, and the
-      # same name from two architectures would overwrite the other in the
-      # release. The packages carry their platform and architecture in the
-      # name already; the CLI does not, so it is uploaded under
-      # "<platform>-<name>".
+      # package.sh decides what is publishable and copies it to dist/ under
+      # the unified names, so the workflow uploads rather than names: the
+      # same script run locally writes the same files, which can be read
+      # before the tag exists.
       - name: Attach the packages to the draft
         shell: bash
         run: |
-          mkdir -p dist
-          for dir in build/*/; do
-            platform=$(basename "$dir")
-            for file in "$dir"*; do
-              [ -f "$file" ] || continue
-              name=$(basename "$file")
-              case "$name" in
-                *.dmg|*-setup-*.exe|*.tar.gz|*.deb|*.rpm)
-                  cp "$file" "dist/$name" ;;
-                syskit-cli|syskit-cli.exe)
-                  cp "$file" "dist/$platform-$name" ;;
-              esac
-            done
-          done
-          if [ -z "$(ls -A dist)" ]; then
-            echo "no packages were written under build/" >&2
+          if [ -z "$(ls -A dist 2>/dev/null)" ]; then
+            echo "package.sh wrote no publishable assets under dist/" >&2
             exit 1
           fi
           gh release upload "$TAG" dist/* --clobber
@@ -177,24 +159,59 @@ jobs:
           echo "$assets"
           missing=0
           for name in \
-            "syskit-$VERSION-arm64.dmg" \
-            "syskit-$VERSION-amd64.dmg" \
-            "syskit-setup-$VERSION-amd64.exe" \
-            "syskit-setup-$VERSION-arm64.exe" \
+            "syskit-$VERSION-darwin-arm64.dmg" \
+            "syskit-$VERSION-darwin-amd64.dmg" \
+            "syskit-$VERSION-windows-amd64-setup.exe" \
+            "syskit-$VERSION-windows-arm64-setup.exe" \
             "syskit-$VERSION-linux-amd64.tar.gz" \
             "syskit-$VERSION-linux-arm64.tar.gz" \
-            "darwin-arm64-syskit-cli" \
-            "darwin-amd64-syskit-cli" \
-            "windows-amd64-syskit-cli.exe" \
-            "windows-arm64-syskit-cli.exe" \
-            "linux-amd64-syskit-cli" \
-            "linux-arm64-syskit-cli"; do
+            "syskit-$VERSION-linux-amd64.deb" \
+            "syskit-$VERSION-linux-arm64.deb" \
+            "syskit-$VERSION-linux-amd64.rpm" \
+            "syskit-$VERSION-linux-arm64.rpm" \
+            "syskit-cli-$VERSION-darwin-arm64" \
+            "syskit-cli-$VERSION-darwin-amd64" \
+            "syskit-cli-$VERSION-windows-amd64.exe" \
+            "syskit-cli-$VERSION-windows-arm64.exe" \
+            "syskit-cli-$VERSION-linux-amd64" \
+            "syskit-cli-$VERSION-linux-arm64"; do
             if ! grep -qxF "$name" <<< "$assets"; then
               echo "missing: $name" >&2
               missing=1
             fi
           done
           exit "$missing"
+
+      # The names used before the unified scheme would otherwise keep
+      # serving the same files beside their replacements. They are
+      # computed from the version, so a re-run of this tag and a re-run of
+      # an older tag both remove what that tag's first publish left.
+      - name: Drop the pre-unification asset names
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          assets=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+          for name in \
+            "syskit-$VERSION-arm64.dmg" \
+            "syskit-$VERSION-amd64.dmg" \
+            "syskit-setup-$VERSION-amd64.exe" \
+            "syskit-setup-$VERSION-arm64.exe" \
+            "syskit-$VERSION-linux-amd64.tar.gz" \
+            "syskit-$VERSION-linux-arm64.tar.gz" \
+            "syskit_${VERSION}_amd64.deb" \
+            "syskit_${VERSION}_arm64.deb" \
+            "syskit-$VERSION-1.x86_64.rpm" \
+            "syskit-$VERSION-1.aarch64.rpm" \
+            "darwin-arm64-syskit-cli" \
+            "darwin-amd64-syskit-cli" \
+            "windows-amd64-syskit-cli.exe" \
+            "windows-arm64-syskit-cli.exe" \
+            "linux-amd64-syskit-cli" \
+            "linux-arm64-syskit-cli"; do
+            if grep -qxF "$name" <<< "$assets"; then
+              gh release delete-asset "$TAG" "$name" --yes
+            fi
+          done
 
       - name: Publish the release
         run: gh release edit "$TAG" --draft=false --latest

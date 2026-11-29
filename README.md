@@ -290,11 +290,13 @@ make package PLATFORMS=darwin/arm64,darwin/amd64,windows/amd64
 `make package` runs MyGo's own packaging: an app bundle and a disk image
 per chip on macOS, an executable and installer on Windows, an executable
 with a desktop entry and archives on Linux. Each package directory also
-carries the CLI, as `syskit-cli` beside the app. The version comes from
-`cmd/syskit-gui/mygo.json`, so a release bumps it there and tags `vX.Y.Z`,
-then runs the **Release** workflow (Actions → Release → Run workflow) with
-that tag. It packages on macOS, Windows and Linux, opens a draft release,
-and publishes it once every platform is attached.
+carries the CLI, as `syskit-cli` beside the app. The publishable files are
+copied to `dist/` under their release names — `syskit-<version>-<os>-<arch>`,
+with `-setup` for the Windows installer and `syskit-cli-<version>-<os>-<arch>`
+for the CLI — so a release can be checked before it is tagged. The version
+comes from `cmd/syskit-gui/mygo.json`; a release bumps it there and pushes a
+`vX.Y.Z` tag, which builds on macOS, Windows and Linux, opens a draft, and
+publishes it once every asset is attached.
 
 ## Development
 

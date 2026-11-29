@@ -56,4 +56,4 @@ package:
 	./scripts/package.sh $(PLATFORMS)
 
 clean:
-	rm -rf bin build
+	rm -rf bin build dist

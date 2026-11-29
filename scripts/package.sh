@@ -91,6 +91,35 @@ for target in "${targets[@]}"; do
 	[[ "$goos" == "windows" ]] && name="syskit-cli.exe"
 	cp "$built" "${dir}/${name}"
 	echo "  $platform: CLI at ${dir}/${name}"
+
+	# The publishable files are copied under one name scheme, decided here
+	# rather than in the workflow, so that `make package` writes the names
+	# a release uploads and they can be read before the tag exists:
+	# product, version, system, architecture, then the kind ("setup" for
+	# the Windows installer). MyGo's own names vary in all three.
+	dist="$root/dist"
+	mkdir -p "$dist"
+	for file in "$dir"/*; do
+		[ -f "$file" ] || continue
+		name=$(basename "$file")
+		case "$name" in
+			*.dmg)
+				cp "$file" "$dist/syskit-$version-$platform.dmg" ;;
+			*-setup-*.exe)
+				cp "$file" "$dist/syskit-$version-$platform-setup.exe" ;;
+			*.tar.gz)
+				cp "$file" "$dist/syskit-$version-$platform.tar.gz" ;;
+			*.deb)
+				cp "$file" "$dist/syskit-$version-$platform.deb" ;;
+			*.rpm)
+				cp "$file" "$dist/syskit-$version-$platform.rpm" ;;
+			syskit-cli|syskit-cli.exe)
+				ext=""
+				if [[ "$name" == *.exe ]]; then ext=".exe"; fi
+				cp "$file" "$dist/syskit-cli-$version-$platform$ext" ;;
+		esac
+	done
+	echo "  $platform: assets under $(basename "$dist")/"
 done
 
 echo "done: $outdir/<os>-<arch>/"

@@ -17,8 +17,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Pushing a `v*` tag now builds and publishes that release; the workflow
   can still be dispatched to retry a tag that already exists.
-- macOS releases ship a disk image per chip, `syskit-<version>-arm64.dmg`
-  and `syskit-<version>-amd64.dmg`, instead of one universal image.
+- macOS releases ship a disk image per chip, `syskit-<version>-darwin-arm64.dmg`
+  and `syskit-<version>-darwin-amd64.dmg`, instead of one universal image.
+- Release assets share one name scheme — product, version, system,
+  architecture, kind — so a download's name says what runs where:
+  `syskit-0.1.0-linux-arm64.deb`, `syskit-0.1.0-windows-arm64-setup.exe`,
+  `syskit-cli-0.1.0-darwin-amd64`. `scripts/package.sh` writes those names
+  to `dist/`, so `make package` produces exactly what a release uploads;
+  the CLI assets carry the version too, and a publish removes the
+  release's pre-unification names.
 - A release attaches only the installers, archives and the CLI; PKGBUILD,
   icons, desktop entries and the other loose build files stay out of it.
 - The CLI beside the desktop app is named `syskit-cli`, so that copying it

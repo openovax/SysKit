@@ -269,10 +269,11 @@ make package PLATFORMS=darwin/arm64,darwin/amd64,windows/amd64
 `make package` 使用 MyGo 自带的打包：macOS 上为每种芯片生成 app bundle
 和磁盘映像，Windows 上生成可执行文件和安装器，Linux 上生成可执行文件、
 桌面入口和压缩包。每个包目录同时附带 CLI，命名 `syskit-cli`，与 app
-并排。版本号来自 `cmd/syskit-gui/mygo.json`，发布时在那里改版本并打上
-`vX.Y.Z` 标签，然后运行 **Release** 工作流（Actions → Release → Run
-workflow）并填入该标签：它会在 macOS、Windows、Linux 上打包，先建草稿，
-待所有平台齐备后再发布。
+并排。可发布的文件会按发布名复制到 `dist/`——`syskit-<版本>-<系统>-<架构>`，
+Windows 安装器带 `-setup`，CLI 为 `syskit-cli-<版本>-<系统>-<架构>`——因此
+打标签前就能核对。版本号来自 `cmd/syskit-gui/mygo.json`，发布时在那里改
+版本并推送 `vX.Y.Z` 标签：它会在 macOS、Windows、Linux 上构建，先建草稿，
+待所有资产齐备后再发布。
 
 ## 开发
 

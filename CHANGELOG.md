@@ -33,8 +33,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the update checks and the clock-driven scan test.
 - Windows tests no longer panic or misread their own fakes: the fake now
   initializes its process-time call counter and reports the handle
-  snapshot's returned length, and an object type name decodes when it
-  sits inside the reported bytes rather than only at their very end.
+  snapshot's returned length, its object type snapshots rebase the name
+  pointer into the caller's buffer the way NtQueryObject does, and
+  decoding accepts a name anywhere inside the reported bytes.
 - Tests that read `/proc` or assert Unix file modes no longer run on
   Windows, where neither exists.
 

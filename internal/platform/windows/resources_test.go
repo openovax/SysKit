@@ -356,7 +356,7 @@ func TestQueryObjectTypeUsesBoundedTwoCallProbe(t *testing.T) {
 		if size != returned || int(size) > len(buffer) {
 			t.Fatalf("fetch size = %d, want %d", size, returned)
 		}
-		copy(unsafe.Slice((*byte)(destination), int(size)), buffer[:size])
+		copyObjectTypeSnapshot(destination, size, buffer)
 		*returnLength = returned
 		return nil
 	}
@@ -1177,6 +1177,19 @@ func writeHandleSnapshot(buffer unsafe.Pointer, size uint32, entries []systemExt
 	}
 }
 
+// copyObjectTypeSnapshot copies a fixture into the caller's buffer and
+// rebases TypeName.Buffer like NtQueryObject does. A plain byte copy would
+// leave the string pointer aimed at the fixture's own allocation.
+func copyObjectTypeSnapshot(destination unsafe.Pointer, size uint32, fixture []byte) {
+	source := (*windows.NTUnicodeString)(unsafe.Pointer(&fixture[0]))
+	copy(unsafe.Slice((*byte)(destination), int(size)), fixture)
+	if source.Buffer == nil {
+		return
+	}
+	offset := uintptr(unsafe.Pointer(source.Buffer)) - uintptr(unsafe.Pointer(&fixture[0]))
+	(*windows.NTUnicodeString)(destination).Buffer = (*uint16)(unsafe.Pointer(uintptr(destination) + offset))
+}
+
 func makeObjectTypeBuffer(name string) ([]byte, uint32) {
 	headerSize := int(unsafe.Sizeof(windows.NTUnicodeString{}))
 	buffer := make([]byte, headerSize+len(name)*2+2)
@@ -1356,7 +1369,7 @@ func (f *fakeNativeAPI) queryObject(handle windows.Handle, class uint32, buffer 
 		*returned = actual
 		return windows.STATUS_BUFFER_TOO_SMALL
 	}
-	copy(unsafe.Slice((*byte)(buffer), int(size)), data)
+	copyObjectTypeSnapshot(buffer, size, data)
 	*returned = actual
 	return nil
 }

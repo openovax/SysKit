@@ -21,7 +21,7 @@ body:
     attributes:
       label: SysKit version
       description: The output of `syskit version`.
-      placeholder: "0.1.0, go1.27.3, darwin/amd64"
+      placeholder: "0.1.0, go1.27.4, darwin/amd64"
     validations:
       required: true
   - type: dropdown

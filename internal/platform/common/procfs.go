@@ -1,3 +1,8 @@
+//go:build !windows
+
+// The ProcFS provider reads Linux's /proc tree; Windows has no equivalent
+// layout, and its path and permission semantics do not match this code.
+
 package common
 
 import (

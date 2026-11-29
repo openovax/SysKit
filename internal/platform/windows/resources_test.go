@@ -224,6 +224,7 @@ func TestQueryHandlesRetriesSpecifiedStatusesAndUsesReturnedLength(t *testing.T)
 					t.Fatalf("grown size = %d, want returned length %d", size, required)
 				}
 				writeHandleSnapshot(buffer, size, []systemExtendedHandleEntry{{UniqueProcessId: 7, HandleValue: 9}})
+				*returned = required
 				return nil
 			}
 			got, err := queryHandles(context.Background(), query)
@@ -1294,6 +1295,7 @@ func newFakeNativeAPI(entries []systemExtendedHandleEntry) *fakeNativeAPI {
 		processOwners:         make(map[windows.Handle]uint32),
 		creationsByPID:        make(map[uint32][]windows.Filetime),
 		timeErrorsByPID:       make(map[uint32]map[int]error),
+		timeCallsByPID:        make(map[uint32]int),
 		duplicates:            make(map[windows.Handle]windows.Handle),
 		duplicateErrors:       make(map[windows.Handle]error),
 		fileTypes:             make(map[windows.Handle]uint32),

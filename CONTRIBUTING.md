@@ -12,7 +12,7 @@ make one thing clearer, faster or safer, not add a subsystem.
 
 ## Requirements
 
-- Go 1.27.3 or newer. The code is pure Go; cgo is not needed.
+- Go 1.27.4 or newer. The code is pure Go; cgo is not needed.
 - The desktop app builds for the host OS only. It is developed against
   macOS; Linux and Windows builds are checked by CI.
 

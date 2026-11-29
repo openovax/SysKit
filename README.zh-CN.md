@@ -3,7 +3,7 @@
 [English](README.md) | [简体中文](README.zh-CN.md)
 
 [![CI](https://github.com/openovax/syskit/actions/workflows/ci.yml/badge.svg)](https://github.com/openovax/syskit/actions/workflows/ci.yml)
-[![Go](https://img.shields.io/badge/Go-1.27.3-00ADD8?logo=go&logoColor=white)](go.mod)
+[![Go](https://img.shields.io/badge/Go-1.27.4-00ADD8?logo=go&logoColor=white)](go.mod)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 [![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)](#平台支持)
 
@@ -56,7 +56,7 @@ SysKit 用于查看一台正在运行的机器：有哪些进程、哪个进程�
 
 ### 用 `go install` 安装命令行
 
-需要 Go 1.27.3 或更新版本。
+需要 Go 1.27.4 或更新版本。
 
 ```sh
 go install github.com/openovax/syskit/cmd/syskit@latest

@@ -519,7 +519,13 @@ func decodeObjectTypeName(buffer []byte, returned uint32) (string, error) {
 	}
 	start := uintptr(unsafe.Pointer(&buffer[0]))
 	pointer := uintptr(unsafe.Pointer(value.Buffer))
-	if pointer < start || pointer-start > uintptr(available-int(value.MaximumLength)) {
+	if pointer < start {
+		return "", errors.New("UNICODE_STRING buffer lies outside returned bytes")
+	}
+	// The name must sit past the structure and end inside the bytes the
+	// call reported; both edges are measured from the buffer start.
+	offset := pointer - start
+	if offset < uintptr(headerSize) || offset > uintptr(returned)-uintptr(value.MaximumLength) {
 		return "", errors.New("UNICODE_STRING buffer lies outside returned bytes")
 	}
 	characters := unsafe.Slice(value.Buffer, int(value.Length/2))

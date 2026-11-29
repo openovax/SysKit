@@ -23,12 +23,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cannot replace the app executable on a case-insensitive filesystem.
 - Windows checkouts use LF line endings, so the formatting gate compares
   the same files on every platform.
+- Builds use Go 1.27.4, whose `net/http` carries the fix for GO-2026-6859
+  that `govulncheck` reported against 1.27.3.
 
 ### Fixed
 
 - The suite no longer needs `/tmp/x`, which existed only on one machine,
   and its waits now yield to the scheduler: a single-CPU runner completes
   the update checks and the clock-driven scan test.
+- Windows tests no longer panic or misread their own fakes: the fake now
+  initializes its process-time call counter and reports the handle
+  snapshot's returned length, and an object type name decodes when it
+  sits inside the reported bytes rather than only at their very end.
+- Tests that read `/proc` or assert Unix file modes no longer run on
+  Windows, where neither exists.
 
 ## [0.1.0] - 2026-11-29
 

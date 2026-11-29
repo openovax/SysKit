@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -255,8 +256,12 @@ func TestSaveIsAtomicAndLeavesNoTemporaryFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat: %v", err)
 	}
-	if mode := info.Mode().Perm(); mode != 0o600 {
-		t.Errorf("mode %o, want 600", mode)
+	if runtime.GOOS != "windows" {
+		// Windows reports synthesized permissions, not the mode given to
+		// os.WriteFile, so only Unix can assert the private mode.
+		if mode := info.Mode().Perm(); mode != 0o600 {
+			t.Errorf("mode %o, want 600", mode)
+		}
 	}
 }
 

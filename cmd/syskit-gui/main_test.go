@@ -10,6 +10,25 @@ import (
 	"github.com/openovax/syskit/internal/desktopui"
 )
 
+func TestBuildVersionPrefersTheVersionThatWasLinked(t *testing.T) {
+	// A package links mygo.json's version through MyGo rather than through
+	// -X main.version, and a plain build links neither: the window must
+	// report 0.1.0 rather than "dev" in the first case, and "dev" only in
+	// the second.
+	tests := []struct {
+		linked, packaged, want string
+	}{
+		{linked: "1.2.3", packaged: "0.1.0", want: "1.2.3"},
+		{linked: "", packaged: "0.1.0", want: "0.1.0"},
+		{linked: "", packaged: "", want: "dev"},
+	}
+	for _, tt := range tests {
+		if got := buildVersion(tt.linked, tt.packaged); got != tt.want {
+			t.Errorf("buildVersion(%q, %q) = %q, want %q", tt.linked, tt.packaged, got, tt.want)
+		}
+	}
+}
+
 func TestLaunchExitCodeTreatsHelpAsSuccess(t *testing.T) {
 	tests := []struct {
 		name string

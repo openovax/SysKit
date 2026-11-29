@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Pushing a `v*` tag now builds and publishes that release; the workflow
+  can still be dispatched to retry a tag that already exists.
 - macOS releases ship a disk image per chip, `syskit-<version>-arm64.dmg`
   and `syskit-<version>-amd64.dmg`, instead of one universal image.
 - A release attaches only the installers, archives and the CLI; PKGBUILD,
@@ -28,6 +30,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The packaged desktop app reports the version in `mygo.json` instead of
+  `dev`, and its update check asks GitHub for this repository's latest
+  release instead of saying that no source is configured.
 - The suite no longer needs `/tmp/x`, which existed only on one machine,
   and its waits now yield to the scheduler: a single-CPU runner completes
   the update checks and the clock-driven scan test.

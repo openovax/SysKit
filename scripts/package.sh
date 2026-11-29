@@ -42,7 +42,13 @@ echo "packaging SysKit $version for $platforms"
 
 # MyGo's toolchain is a dependency of this module, so it runs through the
 # go command rather than needing a separate install.
-if ! go tool mygo build -platform "$platforms" "./$appdir"; then
+#
+# The check for updates asks GitHub for the latest release of this
+# repository. The source is linked only into packaged builds, so that a
+# development build (go run, mygo dev) honestly says it has none.
+update_source="https://api.github.com/repos/openovax/syskit/releases/latest"
+if ! MYGO_LDFLAGS="-X github.com/openovax/syskit/internal/desktopui.updateSource=$update_source" \
+	go tool mygo build -platform "$platforms" "./$appdir"; then
 	echo "package.sh: mygo build failed" >&2
 	exit 1
 fi

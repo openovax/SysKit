@@ -32,6 +32,27 @@ func TestFetchReleaseReadsTheDocument(t *testing.T) {
 	}
 }
 
+func TestFetchReleaseReadsGitHubsLatestRelease(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"tag_name":"v0.2.0","html_url":"https://github.com/openovax/syskit/releases/tag/v0.2.0","body":"faster","draft":false}`))
+	}))
+	defer server.Close()
+
+	release, err := fetchRelease(context.Background(), server.URL)
+	if err != nil {
+		t.Fatalf("fetchRelease: %v", err)
+	}
+	if release.Version != "0.2.0" {
+		t.Errorf("version %q, want the tag without its v", release.Version)
+	}
+	if release.URL != "https://github.com/openovax/syskit/releases/tag/v0.2.0" {
+		t.Errorf("url %q, want the release's html_url", release.URL)
+	}
+	if release.Notes != "faster" {
+		t.Errorf("notes %q, want the release's body", release.Notes)
+	}
+}
+
 func TestFetchReleaseRefusesWhatItCannotUse(t *testing.T) {
 	tests := map[string]http.HandlerFunc{
 		"server error": func(w http.ResponseWriter, r *http.Request) {

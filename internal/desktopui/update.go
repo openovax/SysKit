@@ -112,11 +112,17 @@ func (a *App) closeUpdates() {
 // check and never does.
 var updateSource = ""
 
-// releaseInfo is what the source answers with.
+// releaseInfo is what the source answers with. A source of the app's own
+// says version, url and notes; GitHub's latest-release endpoint says
+// tag_name, html_url and body instead, which normalized folds into those.
 type releaseInfo struct {
 	Version string `json:"version"`
 	URL     string `json:"url"`
 	Notes   string `json:"notes"`
+
+	TagName string `json:"tag_name"`
+	HTMLURL string `json:"html_url"`
+	Body    string `json:"body"`
 }
 
 // errNoUpdateSource is returned when this build was made without a release

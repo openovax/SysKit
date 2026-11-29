@@ -20,8 +20,10 @@ import (
 	"github.com/openovax/syskit/internal/desktopui"
 )
 
-// version is set at build time with -ldflags "-X main.version=...".
-var version = "dev"
+// version is set at build time with -ldflags "-X main.version=...". A
+// desktop package built by `mygo build` links mygo.json's version instead,
+// which App.Version reports; neither leaves a development build.
+var version = ""
 
 func main() {
 	// A panic in a view or a worker would end the process with nothing
@@ -31,6 +33,7 @@ func main() {
 	defer crashGuard()
 
 	mygo.App.SetName("SysKit")
+	version = buildVersion(version, mygo.App.Version())
 	mygo.App.SetVersion(version)
 
 	// The command line says what to open on. A launcher that wants the
@@ -197,6 +200,18 @@ func main() {
 // rather than a value so that a reopened window draws the same state.
 func makeContent(view *desktopui.App) *ui.Content {
 	return ui.View(view.View)
+}
+
+// buildVersion is the version the window reports: the one linked at build
+// time, else the packaged one MyGo linked from mygo.json, else "dev".
+func buildVersion(linked, packaged string) string {
+	if linked != "" {
+		return linked
+	}
+	if packaged != "" {
+		return packaged
+	}
+	return "dev"
 }
 
 // launchExitCode is what the window exits with when its flags could not be

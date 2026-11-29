@@ -17,16 +17,19 @@ import (
 //
 //	{"version": "0.2.0", "url": "https://example.com/download", "notes": "..."}
 //
-// It is read with a timeout and a size limit: a settings page asking for a
-// version must not be able to hang the app or fill its memory when the
-// network or the server misbehaves.
+// or, when it is GitHub's "latest release" endpoint, with GitHub's own
+// names: tag_name, html_url and body. Either is read with a timeout and a
+// size limit: a settings page asking for a version must not be able to hang
+// the app or fill its memory when the network or the server misbehaves.
 
 // releaseTimeout bounds the whole check.
 const releaseTimeout = 8 * time.Second
 
-// maxReleaseBody bounds what is read from the source: the document is a few
-// hundred bytes, and anything larger is not the file this app wrote.
-const maxReleaseBody = 64 << 10
+// maxReleaseBody bounds what is read from the source. The app's own
+// document is a few hundred bytes; GitHub's release document is tens of
+// kilobytes, because it lists every asset of the release, so the limit is
+// generous while still keeping a wrong answer small.
+const maxReleaseBody = 256 << 10
 
 // fetchRelease reads the release document.
 func fetchRelease(ctx context.Context, source string) (releaseInfo, error) {
@@ -59,10 +62,27 @@ func fetchRelease(ctx context.Context, source string) (releaseInfo, error) {
 	if err := json.Unmarshal(body, &release); err != nil {
 		return releaseInfo{}, fmt.Errorf("read %s: %w", source, err)
 	}
+	release = release.normalized()
 	if strings.TrimSpace(release.Version) == "" {
 		return releaseInfo{}, fmt.Errorf("read %s: no version in the answer", source)
 	}
 	return release, nil
+}
+
+// normalized fills the version, url and notes from GitHub's release
+// document when the app's own names are absent. The tag's "v" prefix is
+// dropped, as this build reports its version without one.
+func (r releaseInfo) normalized() releaseInfo {
+	if r.Version == "" {
+		r.Version = strings.TrimPrefix(strings.TrimSpace(r.TagName), "v")
+	}
+	if r.URL == "" {
+		r.URL = r.HTMLURL
+	}
+	if r.Notes == "" {
+		r.Notes = r.Body
+	}
+	return r
 }
 
 // newerThan reports whether candidate is a later version than current.

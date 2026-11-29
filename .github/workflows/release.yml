@@ -1,15 +1,21 @@
 name: Release
 
-# A release is started on purpose, after the tag exists: dispatch this
-# workflow with that tag. A tag-push trigger would run on the tag ref, and
-# Actions caches are scoped to the ref, so that run could only read the
-# tag's empty cache and every release would rebuild every dependency cold.
+# Pushing a v* tag builds and publishes it; dispatch the workflow for a tag
+# that already exists, to retry a failed run.
 #
 #   git tag v0.2.0 && git push origin v0.2.0
 #   Actions -> Release -> Run workflow -> v0.2.0
 #
+# A tag-push run works on the tag ref, whose Actions cache is empty, so its
+# first download of the Go toolchain and modules is cold (the dev branch's
+# cache is not readable from a tag ref). A dispatch run starts from the
+# branch it was dispatched on and reuses that branch's cache. Builds are
+# correct either way; only the first few minutes differ.
+#
 # The tag must equal the version in cmd/syskit-gui/mygo.json ("v" + version).
 on:
+  push:
+    tags: ["v*"]
   workflow_dispatch:
     inputs:
       tag:
@@ -27,7 +33,7 @@ concurrency:
 env:
   GH_TOKEN: ${{ github.token }}
   GH_REPO: ${{ github.repository }}
-  TAG: ${{ inputs.tag }}
+  TAG: ${{ inputs.tag || github.ref_name }}
 
 jobs:
   check:
@@ -38,7 +44,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ inputs.tag || github.ref }}
 
       - uses: actions/setup-go@v7
         with:
@@ -110,7 +116,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ inputs.tag || github.ref }}
 
       - uses: actions/setup-go@v7
         with:

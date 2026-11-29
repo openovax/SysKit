@@ -1,0 +1,18 @@
+//go:build linux
+
+package platform
+
+import (
+	"syskit/internal/platform/common"
+	"syskit/internal/ports"
+)
+
+func newSystem() ports.System {
+	resources := common.NewProcFSProvider()
+	return system{
+		ProcessProvider: common.NewProcessProvider(),
+		NetworkProvider: common.NewNetworkProvider(),
+		FileProvider:    resources,
+		HandleProvider:  resources,
+	}
+}

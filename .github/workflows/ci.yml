@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      # Vendored-free builds still must be gofmt-clean, and `go test` does
+      # not check that. This runs on every platform so a file edited on one
+      # does not fail only on the one that also builds the GUI.
+      - name: Check formatting
+        shell: bash
+        run: test -z "$(gofmt -l cmd internal)"
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test -timeout 180s ./...
+
+      - name: Build CLI
+        run: go build ./cmd/syskit
+
+      - name: Build desktop app
+        run: go build ./cmd/syskit-gui

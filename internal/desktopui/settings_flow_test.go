@@ -1,0 +1,145 @@
+package desktopui
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"syskit/internal/config"
+	"syskit/internal/desktop"
+	"syskit/internal/i18n"
+)
+
+// The settings page and the language switch, which are the parts a person
+// uses to change the tool rather than to inspect the machine.
+
+func TestSettingsPageIsReachableFromTheSidebar(t *testing.T) {
+	h := newHarness(t, nil)
+	h.click(t, "Settings")
+	h.tester.Frame()
+
+	if tab := h.app.Model.Tab(); tab != desktop.TabSettings {
+		t.Fatalf("tab %v, want the settings page", tab)
+	}
+	// The page groups its settings under headings, so that a person looks
+	// for "Appearance" rather than scanning a list of controls.
+	for _, want := range []string{"Appearance", "Data", "About", "Theme", "Language"} {
+		if !h.hasText(want) {
+			t.Errorf("no %q on the settings page: %v", want, h.texts())
+		}
+	}
+}
+
+func TestSettingsPageDoesNotCollect(t *testing.T) {
+	// Settings inspects nothing, so a refresh on it must not scan.
+	h := newHarness(t, nil)
+	h.app.Model.SetTab(desktop.TabSettings)
+	h.app.Model.SetAutoRefresh(true)
+	h.tester.Frame()
+	h.tester.Advance(desktop.DefaultRefreshInterval)
+	h.tester.Frame()
+
+	h.system.mu.Lock()
+	calls := h.system.processCalls + h.system.fileCalls + h.system.handleCalls
+	h.system.mu.Unlock()
+	if calls != 0 {
+		t.Errorf("%d scans from the settings page, want none", calls)
+	}
+}
+
+func TestSwitchingLanguageRedrawsEveryLabel(t *testing.T) {
+	h := newHarness(t, nil)
+	h.click(t, "Settings")
+	h.tester.Frame()
+	if !h.hasText("Appearance") {
+		t.Fatalf("the English page is missing: %v", h.texts())
+	}
+
+	h.app.SetLanguage(i18n.Chinese)
+	h.tester.Frame()
+
+	for _, want := range []string{"外观", "语言", "关于", "设置"} {
+		if !h.hasText(want) {
+			t.Errorf("no %q after switching to Chinese: %v", want, h.texts())
+		}
+	}
+	for _, unwanted := range []string{"Appearance", "Language", "About"} {
+		if h.hasText(unwanted) {
+			t.Errorf("the English label %q survived the switch", unwanted)
+		}
+	}
+	// The sidebar follows too, since it is part of the same frame.
+	if !h.hasText("进程") || !h.hasText("端口") {
+		t.Errorf("the sidebar did not switch: %v", h.texts())
+	}
+}
+
+func TestLanguageAndThemeAreRememberedInTheSettings(t *testing.T) {
+	dir := t.TempDir()
+	store := config.Store{Path: filepath.Join(dir, "config.yaml")}
+	h := newHarness(t, func(h *harness) { h.app.Store = store })
+
+	h.app.setLanguage(i18n.Chinese)
+	h.app.theme = config.ThemeDark
+	h.app.persistSettings()
+
+	loaded, err := store.Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if loaded.Language != "zh-Hans" {
+		t.Errorf("language %q, want zh-Hans", loaded.Language)
+	}
+	if loaded.Theme != config.ThemeDark {
+		t.Errorf("theme %q, want dark", loaded.Theme)
+	}
+}
+
+func TestSettingsRoundTripThroughTheApp(t *testing.T) {
+	h := newHarness(t, nil)
+	settings := config.Default()
+	settings.Theme = config.ThemeLight
+	settings.Language = "zh-Hans"
+	h.app.ApplySettings(settings)
+
+	if got := h.app.Theme(); got != config.ThemeLight {
+		t.Errorf("theme %q, want light", got)
+	}
+	if got := h.app.Language(); got != i18n.Chinese {
+		t.Errorf("language %v, want Chinese", got)
+	}
+	// What the app reports is what gets saved, so a restart keeps it.
+	saved := h.app.Settings(config.Default())
+	if saved.Theme != config.ThemeLight || saved.Language != "zh-Hans" {
+		t.Errorf("settings %+v, want the theme and language that were applied", saved)
+	}
+}
+
+func TestAboutShowsTheBuildInformation(t *testing.T) {
+	h := newHarness(t, nil)
+	h.app.Version = "1.2.3"
+	h.app.Model.SetTab(desktop.TabSettings)
+	h.tester.Frame()
+
+	if !h.hasText("1.2.3") {
+		t.Errorf("the version is not on the about section: %v", h.texts())
+	}
+}
+
+func TestCheckForUpdatesSaysNoSourceIsConfigured(t *testing.T) {
+	h := newHarness(t, nil)
+	h.app.Model.SetTab(desktop.TabSettings)
+	h.tester.Frame()
+	h.click(t, "Check for updates")
+	h.tester.Frame()
+
+	found := false
+	for _, text := range h.texts() {
+		if strings.Contains(text, "No update source") {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("the update button said nothing: %v", h.texts())
+	}
+}

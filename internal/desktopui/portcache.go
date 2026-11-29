@@ -1,0 +1,68 @@
+package desktopui
+
+import (
+	"reflect"
+
+	"syskit/internal/domain"
+	"syskit/internal/service"
+)
+
+// A page's derived data is rebuilt only when what it derives from changes.
+//
+// The port tree is the expensive one: it reads every port and every process,
+// groups them by application package and sorts the result. Doing that in
+// every frame made a pointer moving across the window rebuild it dozens of
+// times a second. This cache holds the last tree with a copy of the inputs
+// it came from, and compares them by reference first and by value only when
+// the references differ.
+
+// portTreeCache holds the tree the port page last built.
+type portTreeCache struct {
+	tree      service.PortTree
+	byKey     map[string]service.PortNode
+	ports     []domain.Port
+	processes []domain.Process
+	search    string
+	filled    bool
+}
+
+// stale reports whether the cached tree no longer matches the inputs.
+//
+// It decides from the inputs alone, before the tree is built: a cache that
+// compared against a freshly built tree would have paid the cost it exists to
+// avoid on every frame. The collection slices are compared by identity, which
+// is sound because a refresh installs a new slice; the search text is
+// compared by value, because it changes per keystroke while the rows stay
+// put.
+func (c *portTreeCache) stale(ports []domain.Port, processes []domain.Process, search string) bool {
+	if !c.filled {
+		return true
+	}
+	if c.search != search {
+		return true
+	}
+	return !sameIdentity(c.ports, ports) || !sameIdentity(c.processes, processes)
+}
+
+// store keeps a tree with the inputs it came from.
+func (c *portTreeCache) store(tree service.PortTree, ports []domain.Port, processes []domain.Process, search string) {
+	c.tree = tree
+	c.byKey = indexNodes(tree)
+	c.ports = ports
+	c.processes = processes
+	c.search = search
+	c.filled = true
+}
+
+// sameIdentity reports whether two slices are the same collection: same
+// length and same first element's address, which is what a replaced
+// collection changes. An empty slice is compared by length alone.
+func sameIdentity[T any](a, b []T) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	if len(a) == 0 {
+		return true
+	}
+	return reflect.ValueOf(a).Pointer() == reflect.ValueOf(b).Pointer()
+}

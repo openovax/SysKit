@@ -1,0 +1,14 @@
+/bin/
+/build/
+/dist/
+
+# Binaries built at the repository root by hand, outside bin/.
+/syskit
+/syskit-gui
+/syskit.exe
+/syskit-gui.exe
+
+# Local agent working state.
+/.superpowers/
+
+.DS_Store

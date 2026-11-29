@@ -1,0 +1,473 @@
+package desktopui
+
+import (
+	"context"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"syskit/internal/app"
+	"syskit/internal/config"
+	"syskit/internal/desktop"
+	"syskit/internal/domain"
+	"syskit/internal/ports"
+)
+
+// The view is tested headless, as MyGo's own widgets are: the tester
+// builds real frames, clicks labels and types keys, so an assertion about
+// text on screen is an assertion about what a person would read.
+
+type fakeSystem struct {
+	mu sync.Mutex
+
+	processes []domain.Process
+	ports     []domain.Port
+	files     []domain.FileOwner
+	handles   []domain.Handle
+	overview  domain.Overview
+
+	processCalls int
+	portCalls    int
+	fileCalls    int
+	handleCalls  int
+	lastFilePath string
+	lastFilePID  int32
+	lastHandleID int32
+
+	terminateCalls int
+	terminatedPID  int32
+	terminateErr   error
+	signalled      []domain.TerminationKind
+}
+
+func (s *fakeSystem) ListProcesses(context.Context) ([]domain.Process, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.processCalls++
+	return append([]domain.Process(nil), s.processes...), nil
+}
+
+func (s *fakeSystem) GetProcess(_ context.Context, pid int32) (*domain.Process, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, process := range s.processes {
+		if process.PID == pid {
+			copied := process
+			return &copied, nil
+		}
+	}
+	return nil, domain.ErrProcessNotFound
+}
+
+func (s *fakeSystem) KillProcess(context.Context, int32) error { return domain.ErrUnsupported }
+
+func (s *fakeSystem) TerminateProcess(_ context.Context, pid int32, kind domain.TerminationKind) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.terminateCalls++
+	s.terminatedPID = pid
+	if s.terminateErr != nil {
+		return s.terminateErr
+	}
+	s.signalled = append(s.signalled, kind)
+	return nil
+}
+
+func (s *fakeSystem) ListPorts(context.Context) ([]domain.Port, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.portCalls++
+	return append([]domain.Port(nil), s.ports...), nil
+}
+
+func (s *fakeSystem) ListConnections(context.Context) ([]domain.Connection, error) {
+	return []domain.Connection{{Protocol: "tcp", LocalAddr: "127.0.0.1", LocalPort: 5555, RemoteAddr: "10.0.0.1", RemotePort: 443, State: "ESTABLISHED", PID: 10}}, nil
+}
+
+func (s *fakeSystem) FindFileOwners(_ context.Context, path string) ([]domain.FileOwner, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.fileCalls++
+	s.lastFilePath = path
+	return append([]domain.FileOwner(nil), s.files...), nil
+}
+
+func (s *fakeSystem) FindProcessFiles(_ context.Context, pid int32) ([]domain.FileOwner, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.fileCalls++
+	s.lastFilePID = pid
+	return append([]domain.FileOwner(nil), s.files...), nil
+}
+
+func (s *fakeSystem) ListProcessHandles(_ context.Context, pid int32) ([]domain.Handle, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.handleCalls++
+	s.lastHandleID = pid
+	return append([]domain.Handle(nil), s.handles...), nil
+}
+
+// The counters the tests read while a collection may still be running.
+
+func (s *fakeSystem) portScanCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.portCalls
+}
+
+func (s *fakeSystem) processScanCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.processCalls
+}
+
+func (s *fakeSystem) fileScan() (pid int32, path string, calls int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.lastFilePID, s.lastFilePath, s.fileCalls
+}
+
+func (s *fakeSystem) handleScan() (pid int32, calls int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.lastHandleID, s.handleCalls
+}
+
+var _ ports.System = (*fakeSystem)(nil)
+
+func testSystem() *fakeSystem {
+	return &fakeSystem{
+		processes: []domain.Process{
+			{PID: 10, Name: "node", Username: "dev", MemoryRSS: 200 << 20, CPUPercent: 3.5, Status: "running"},
+			{PID: 20, Name: "postgres", Username: "postgres", MemoryRSS: 100 << 20, Status: "sleeping"},
+		},
+		ports: []domain.Port{
+			{Protocol: "tcp", LocalAddr: "127.0.0.1", LocalPort: 5432, State: "LISTEN", PID: 20, Process: "postgres"},
+		},
+		files: []domain.FileOwner{
+			{PID: 20, Process: "postgres", Path: "/var/lib/postgres/data", FD: "12", Access: "read-write", LockState: domain.FileLockStateUnknown},
+		},
+		handles: []domain.Handle{
+			{PID: 10, Process: "node", Type: "file", HandleID: "7", Name: "/tmp/log"},
+		},
+	}
+}
+
+// harness is a view, its fake system and the headless window.
+type harness struct {
+	app    *App
+	model  *desktop.Model
+	system *fakeSystem
+	tester *ui.Tester
+	mu     sync.Mutex
+	done   chan struct{}
+	// copied is what the copy buttons put on the pasteboard.
+	copied []string
+}
+
+// newHarness builds a view over a fake system. The controller publishes
+// into a queue that the test drains on the UI thread, which is what the
+// window does: events arrive from goroutines and are applied by Update.
+func newHarness(t *testing.T, configure func(*harness)) *harness {
+	t.Helper()
+	system := testSystem()
+	h := &harness{
+		model:  desktop.NewModel(),
+		system: system,
+		done:   make(chan struct{}),
+	}
+	h.app = New(h.model, nil, config.Store{})
+	// The pasteboard belongs to the system and is written on the main
+	// thread; a headless test has no main loop to write on, so the value is
+	// kept here instead and the buttons can be pressed.
+	h.app.Clipboard = func(value string) {
+		h.mu.Lock()
+		h.copied = append(h.copied, value)
+		h.mu.Unlock()
+	}
+	// The app's terminator judges ownership against a fixed user, so the
+	// tests speak about this user's processes whatever account runs them.
+	container := app.NewContainerWithSystem(system)
+	container.Terminator.SetCurrentUserForTest("dev")
+	h.app.Controller = desktop.NewController(container, func(event desktop.Event) {
+		h.mu.Lock()
+		h.app.Model.Apply(event)
+		h.mu.Unlock()
+	})
+	// Tests apply events through the model directly, so the app's own
+	// publisher does nothing: there is no window to update.
+	h.app.Window = nil
+	if configure != nil {
+		configure(h)
+	}
+	h.tester = ui.NewTester(h.app.View, 1280, 800)
+	return h
+}
+
+// settle gives the collections in flight time to finish, applying their
+// events, and draws the frame that shows them.
+func (h *harness) settle(t *testing.T) {
+	t.Helper()
+	// A frame first: a click's request runs after the frame that saw it, so
+	// a collection may not have started yet when this is called. Waiting
+	// without it found nothing loading and returned before the work began.
+	h.tester.Frame()
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		h.mu.Lock()
+		loading := false
+		for _, state := range []desktop.LoadState{
+			h.model.Processes().State, h.model.Ports().State,
+			h.model.Connections().State, h.model.Files().State,
+			h.model.Handles().State, h.model.Overview().State,
+		} {
+			if state == desktop.StateLoading {
+				loading = true
+				break
+			}
+		}
+		h.mu.Unlock()
+		if !loading {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("collections did not finish")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	h.tester.Frame()
+}
+
+func (h *harness) texts() []string { return h.tester.Texts() }
+
+func (h *harness) hasText(want string) bool {
+	for _, text := range h.texts() {
+		if text == want {
+			return true
+		}
+	}
+	return false
+}
+
+func (h *harness) click(t *testing.T, label string) {
+	t.Helper()
+	if err := h.tester.Click(label); err != nil {
+		t.Fatalf("click %q: %v (texts: %v)", label, err, h.texts())
+	}
+}
+
+func TestOverviewDrawsCountsFromOneCollection(t *testing.T) {
+	h := newHarness(t, nil)
+	h.app.Refresh()
+	h.settle(t)
+
+	for _, want := range []string{"Overview", "Processes", "TCP ports", "Largest resident sets", "node"} {
+		if !h.hasText(want) {
+			t.Errorf("no %q on the overview: %v", want, h.texts())
+		}
+	}
+	h.system.mu.Lock()
+	calls := h.system.processCalls
+	h.system.mu.Unlock()
+	if calls != 1 {
+		t.Errorf("%d process scans for one overview, want 1", calls)
+	}
+}
+
+func TestSidebarSwitchesPagesAndCollectsThatPageOnly(t *testing.T) {
+	h := newHarness(t, nil)
+	h.app.Refresh()
+	h.settle(t)
+
+	h.click(t, "Ports")
+	h.app.Refresh()
+	h.settle(t)
+	// The port page groups by program, so the number is its own column and
+	// the program is the folder above it.
+	if !h.hasText("5432") {
+		t.Errorf("no port 5432 on the ports page: %v", h.texts())
+	}
+	if !h.hasText("postgres") {
+		t.Errorf("the port's program is missing: %v", h.texts())
+	}
+
+	h.click(t, "Network")
+	h.app.Refresh()
+	h.settle(t)
+	if !h.hasText("ESTABLISHED") {
+		t.Errorf("no connection state on the network page: %v", h.texts())
+	}
+}
+
+func TestSearchFiltersTheTableWithoutCollecting(t *testing.T) {
+	h := newHarness(t, nil)
+	h.click(t, "Processes")
+	h.app.Refresh()
+	h.settle(t)
+	if !h.hasText("node") || !h.hasText("postgres") {
+		t.Fatalf("both processes should show: %v", h.texts())
+	}
+
+	h.system.mu.Lock()
+	before := h.system.processCalls
+	h.system.mu.Unlock()
+
+	h.app.Model.SetSearch("node")
+	h.tester.Frame()
+	if h.hasText("postgres") {
+		t.Errorf("postgres still shows after searching node: %v", h.texts())
+	}
+	if !h.hasText("node") {
+		t.Errorf("node does not show after searching it: %v", h.texts())
+	}
+
+	h.system.mu.Lock()
+	after := h.system.processCalls
+	h.system.mu.Unlock()
+	if after != before {
+		t.Errorf("%d scans for a search, want none: searching filters what is held", after-before)
+	}
+}
+
+func TestEmptySearchResultSaysWhy(t *testing.T) {
+	h := newHarness(t, nil)
+	h.click(t, "Processes")
+	h.app.Refresh()
+	h.settle(t)
+	h.app.Model.SetSearch("nothing-like-this")
+	h.tester.Frame()
+	if !h.hasText("Nothing matches") {
+		t.Errorf("no empty state for a search that matches nothing: %v", h.texts())
+	}
+}
+
+func TestFailedPageShowsItsError(t *testing.T) {
+	h := newHarness(t, nil)
+	// Move to the page before the collection fails, so that arriving on
+	// the page does not start its own successful one.
+	h.app.Model.SetTab(desktop.TabProcesses)
+	h.app.Model.Apply(desktop.FailedEvent{
+		What: desktop.KindProcesses,
+		Gen:  1,
+		Err:  domain.ErrPermissionDenied,
+	})
+	h.tester.Frame()
+	// The state is a pill named "Failed", with the reason beside it.
+	if !h.hasText("Failed") {
+		t.Errorf("a failed page does not say so: %v", h.texts())
+	}
+	if !h.hasText(domain.ErrPermissionDenied.Error()) {
+		t.Errorf("a failed page does not name its reason: %v", h.texts())
+	}
+}
+
+func TestFilePageAsksBeforeItScans(t *testing.T) {
+	h := newHarness(t, nil)
+	h.click(t, "Files")
+	h.tester.Frame()
+
+	h.system.mu.Lock()
+	before := h.system.fileCalls
+	h.system.mu.Unlock()
+	if before != 0 {
+		t.Fatalf("%d file scans before a question was asked, want 0", before)
+	}
+	if !h.hasText("Ask a question") {
+		t.Errorf("the Files page does not explain what to do: %v", h.texts())
+	}
+
+	// The button does nothing until there is something to ask about.
+	if err := h.tester.Click("Find"); err == nil {
+		h.tester.Frame()
+	}
+	h.system.mu.Lock()
+	after := h.system.fileCalls
+	h.system.mu.Unlock()
+	if after != 0 {
+		t.Errorf("%d file scans for an empty question, want 0", after)
+	}
+}
+
+func TestAutoRefreshIsChosenOnTheSettingsPage(t *testing.T) {
+	// The switch moved out of the sidebar: a setting that decides whether
+	// the machine is scanned belongs with the other settings, not beside
+	// the navigation where it is easy to hit by accident.
+	h := newHarness(t, nil)
+	if on, _ := h.app.Model.AutoRefresh(); on {
+		t.Fatal("auto-refresh starts on; it must be a choice")
+	}
+	h.app.Model.SetTab(desktop.TabSettings)
+	h.tester.Frame()
+
+	if err := h.tester.Click("5 s"); err != nil {
+		t.Fatalf("click 5 s: %v (texts %v)", err, h.texts())
+	}
+	h.tester.Frame()
+	on, interval := h.app.Model.AutoRefresh()
+	if !on {
+		t.Error("choosing a period did not turn auto-refresh on")
+	}
+	if interval.Seconds() != 5 {
+		t.Errorf("interval %v, want 5s", interval)
+	}
+
+	if err := h.tester.Click("Off"); err != nil {
+		t.Fatalf("click Off: %v", err)
+	}
+	h.tester.Frame()
+	if on, _ := h.app.Model.AutoRefresh(); on {
+		t.Error("choosing Off did not turn auto-refresh off")
+	}
+}
+
+func TestTabsKeepTheirWidgetState(t *testing.T) {
+	h := newHarness(t, nil)
+	h.click(t, "Processes")
+	h.app.Refresh()
+	h.settle(t)
+
+	// Leave and come back: the page shows what it had, without a scan.
+	h.click(t, "Ports")
+	h.tester.Frame()
+	h.click(t, "Processes")
+	h.tester.Frame()
+	if !h.hasText("node") {
+		t.Errorf("the process table lost its rows on a page switch: %v", h.texts())
+	}
+}
+
+// hasTextContaining reports whether any text on screen contains want, for
+// rows whose label is longer than the exact string a test would assert.
+func hasTextContaining(texts []string, want string) bool {
+	for _, text := range texts {
+		if strings.Contains(text, want) {
+			return true
+		}
+	}
+	return false
+}
+
+func TestProtectedProcessMetricsReadAsUnknown(t *testing.T) {
+	h := newHarness(t, nil)
+	h.app.Model.SetTab(desktop.TabProcesses)
+	// macOS reports positional zeros for a process it protects; the table
+	// must show that as unknown, not as a measured zero.
+	h.app.Model.Apply(desktop.ProcessesLoadedEvent{Gen: 1, Result: domain.Result[[]domain.Process]{
+		Complete: true,
+		Data: []domain.Process{{
+			PID: 1, Name: "launchd", Username: "root", Status: "sleep",
+			MetricsUnknown: true,
+		}},
+	}})
+	h.tester.Frame()
+	if !h.hasText("—") {
+		t.Errorf("withheld metrics do not read as unknown: %v", h.texts())
+	}
+	if h.hasText("0 B") {
+		t.Errorf("a withheld memory counter is shown as zero: %v", h.texts())
+	}
+}

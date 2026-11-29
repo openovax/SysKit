@@ -1,0 +1,94 @@
+package desktopui
+
+import (
+	"sync"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// The window's icons, written as SVG outlines on a 16-unit grid with a
+// 1.5-unit stroke so that they sit at the weight of the text beside them.
+//
+// They are parsed once, on first use: an icon is a few hundred bytes of
+// path data, and re-parsing it every frame would show up in the frame time
+// of a table that redraws while a person scrolls.
+
+var (
+	iconOnce sync.Once
+
+	iconSearch   *ui.SVG
+	iconRefresh  *ui.SVG
+	iconExport   *ui.SVG
+	iconSettings *ui.SVG
+	iconFolder   *ui.SVG
+	iconFile     *ui.SVG
+	iconPort     *ui.SVG
+	iconProcess  *ui.SVG
+	iconNetwork  *ui.SVG
+	iconHandle   *ui.SVG
+	iconOverview *ui.SVG
+	iconChevron  *ui.SVG
+	iconSidebar  *ui.SVG
+	iconApp      *ui.SVG
+	iconCopy     *ui.SVG
+	iconSpinner  *ui.SVG
+	iconStop     *ui.SVG
+	iconInfo     *ui.SVG
+)
+
+// icons parses them all, once.
+func icons() {
+	iconOnce.Do(func() {
+		iconSearch = icon(`<circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 L14 14"/>`)
+		iconRefresh = icon(`<path d="M13.5 8a5.5 5.5 0 1 1-1.7-4"/><path d="M13.5 1.5v3h-3"/>`)
+		iconExport = icon(`<path d="M8 11V2.5"/><path d="M5 5.5 8 2.5l3 3"/><path d="M2.5 10.5v2a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-2"/>`)
+		iconSettings = icon(`<circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v1.8M8 12.7v1.8M1.5 8h1.8M12.7 8h1.8M3.4 3.4l1.3 1.3M11.3 11.3l1.3 1.3M12.6 3.4l-1.3 1.3M4.7 11.3l-1.3 1.3"/>`)
+		iconFolder = icon(`<path d="M1.5 4.5a1 1 0 0 1 1-1h3l1.5 2h5.5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-10a1 1 0 0 1-1-1z"/>`)
+		iconFile = icon(`<path d="M3.5 1.5h5l4 4v9h-9z"/><path d="M8.5 1.5v4h4"/>`)
+		iconPort = icon(`<circle cx="8" cy="8" r="2"/><path d="M8 1v5M8 10v5M1 8h5M10 8h5"/>`)
+		iconProcess = icon(`<rect x="1.5" y="2.5" width="13" height="9" rx="1"/><path d="M5.5 14.5h5"/><path d="M8 11.5v3"/>`)
+		iconNetwork = icon(`<circle cx="8" cy="8" r="6"/><path d="M2 8h12"/><path d="M8 2c2 2 2 10 0 12M8 2c-2 2-2 10 0 12"/>`)
+		iconHandle = icon(`<path d="M6.5 9.5 9.5 6.5"/><path d="M7 4.5l1-1a2.8 2.8 0 0 1 4 4l-1 1"/><path d="M9 11.5l-1 1a2.8 2.8 0 0 1-4-4l1-1"/>`)
+		iconOverview = icon(`<rect x="1.5" y="1.5" width="5.5" height="5.5" rx="1"/><rect x="9" y="1.5" width="5.5" height="5.5" rx="1"/><rect x="1.5" y="9" width="5.5" height="5.5" rx="1"/><rect x="9" y="9" width="5.5" height="5.5" rx="1"/>`)
+		iconChevron = icon(`<path d="M6 4l4 4-4 4"/>`)
+		iconCopy = icon(`<rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/>`)
+		iconApp = icon(`<rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/>`)
+		iconSidebar = icon(`<rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M6.5 2.5v11"/>`)
+		iconSpinner = icon(`<path d="M8 1.5a6.5 6.5 0 1 0 6.5 6.5"/>`)
+		iconStop = icon(`<rect x="3.5" y="3.5" width="9" height="9" rx="1.5"/>`)
+		iconInfo = icon(`<circle cx="8" cy="8" r="6"/><path d="M8 7v4"/><circle cx="8" cy="5" r="0.6"/>`)
+	})
+}
+
+// icon builds a stroked outline icon from path data on the 16-unit grid.
+//
+// Stroke rather than fill keeps the weight even across shapes, and
+// currentColor lets one icon serve both appearances and both the normal
+// and the accent text colour.
+func icon(paths string) *ui.SVG {
+	data := `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">` +
+		`<g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">` +
+		paths + `</g></svg>`
+	return ui.MustParseSVG([]byte(data))
+}
+
+// pageIcon is the sidebar's icon for a page.
+func pageIcon(id string) *ui.SVG {
+	icons()
+	switch id {
+	case "processes":
+		return iconProcess
+	case "ports":
+		return iconPort
+	case "network":
+		return iconNetwork
+	case "files":
+		return iconFile
+	case "handles":
+		return iconHandle
+	case "settings":
+		return iconSettings
+	default:
+		return iconOverview
+	}
+}

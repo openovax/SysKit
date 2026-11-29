@@ -1,0 +1,177 @@
+package desktopui
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"syskit/internal/desktop"
+	"syskit/internal/domain"
+)
+
+// The header and the empty states are what a person reads before the
+// table. They have to stay short, and they must not claim a machine has
+// nothing when the system simply refused to say.
+
+func TestStatusLineStaysShortAndKeepsTheReasonInItsTooltip(t *testing.T) {
+	h := newHarness(t, nil)
+	h.app.Model.SetTab(desktop.TabProcesses)
+	h.app.Model.Apply(desktop.ProcessesLoadedEvent{
+		Gen: 1,
+		Result: domain.Result[[]domain.Process]{
+			Data:     []domain.Process{{PID: 1, Name: "launchd"}},
+			Complete: false,
+			Warnings: []string{"partial result: process scan: 239× invalid argument, 1× invalid pid 0"},
+		},
+	})
+	h.tester.Frame()
+
+	texts := strings.Join(h.texts(), " ")
+	if !strings.Contains(texts, "partial") {
+		t.Errorf("the header does not say the page is partial: %v", h.texts())
+	}
+	// The long warning belongs in the tooltip, not inline: inline it pushes
+	// the heading and the buttons out of place.
+	if strings.Contains(texts, "239×") {
+		t.Errorf("the warning is printed inline, which overflows the header: %v", h.texts())
+	}
+	if strings.Contains(texts, "partial result:") {
+		t.Errorf("the header repeats words it already said: %v", h.texts())
+	}
+}
+
+func TestExplainWarningsDropsTheWordsTheHeaderSaid(t *testing.T) {
+	got := explainWarnings([]string{
+		"partial result: process scan: 3× invalid argument",
+		"  ",
+		"process name association failed for 2 port entries",
+	})
+	want := "process scan: 3× invalid argument\nprocess name association failed for 2 port entries"
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if got := explainWarnings(nil); got != "" {
+		t.Errorf("no warnings gave %q, want nothing", got)
+	}
+}
+
+func TestShortenKeepsShortTextIntactAndMarksACut(t *testing.T) {
+	if got := shorten("permission denied", 20); got != "permission denied" {
+		t.Errorf("short text %q was changed", got)
+	}
+	long := "read process 1 executable: unknown error: proc_pidpath returned 0"
+	got := shorten(long, 20)
+	if !strings.HasSuffix(got, "…") {
+		t.Errorf("%q does not mark that it was cut", got)
+	}
+	if len([]rune(got)) > 21 {
+		t.Errorf("%q is longer than asked", got)
+	}
+}
+
+func TestAFailedPageShowsAShortReason(t *testing.T) {
+	h := newHarness(t, nil)
+	h.app.Model.SetTab(desktop.TabProcesses)
+	h.app.Model.Apply(desktop.FailedEvent{
+		What: desktop.KindProcesses,
+		Gen:  1,
+		Err:  domain.ErrPermissionDenied,
+	})
+	h.tester.Frame()
+	if !h.hasText("Failed") || !h.hasText(domain.ErrPermissionDenied.Error()) {
+		t.Errorf("a failed page does not name its reason: %v", h.texts())
+	}
+
+	// A long reason is cut rather than allowed to run across the header.
+	h.app.Model.Apply(desktop.FailedEvent{
+		What: desktop.KindProcesses,
+		Gen:  2,
+		Err:  errLongReason{},
+	})
+	h.tester.Frame()
+	// The reason is cut to a phrase, so no line runs across the header.
+	for _, text := range h.texts() {
+		if len([]rune(text)) > maxStatusReason+3 && strings.HasPrefix(text, "read process") {
+			t.Errorf("the failure line is %d runes long: %q", len([]rune(text)), text)
+		}
+	}
+}
+
+type errLongReason struct{}
+
+func (errLongReason) Error() string {
+	return "read process 1 executable: unknown error: proc_pidpath returned 0 and then the " +
+		"system said more things that nobody can act on, at length, twice over"
+}
+
+// A refused scan with no rows must not present itself as a machine with
+// nothing on it: that is the one answer that makes a person stop looking.
+func TestARefusedScanSaysSoInsteadOfNothingToShow(t *testing.T) {
+	h := newHarness(t, nil)
+	h.app.Model.SetTab(desktop.TabProcesses)
+	h.app.Model.Apply(desktop.ProcessesLoadedEvent{
+		Gen: 1,
+		Result: domain.Result[[]domain.Process]{
+			Data:     nil,
+			Complete: false,
+			Warnings: []string{"partial result: process scan: 239× invalid argument"},
+		},
+	})
+	h.tester.Frame()
+
+	if h.hasText("Nothing to show") {
+		t.Errorf("a refused scan is presented as nothing to show: %v", h.texts())
+	}
+	if !h.hasText("Could not read everything") {
+		t.Errorf("no explanation for a refused scan: %v", h.texts())
+	}
+}
+
+func TestAFileAnswerThatWasRefusedSaysSo(t *testing.T) {
+	h := newHarness(t, nil)
+	h.app.Model.SetTab(desktop.TabFiles)
+	h.app.Model.Apply(desktop.FilesLoadedEvent{
+		Gen: 1,
+		Result: domain.Result[[]domain.FileOwner]{
+			Data:     nil,
+			Complete: false,
+			Warnings: []string{"partial result: file scan: 198× operation not permitted"},
+		},
+	})
+	h.tester.Frame()
+	if !h.hasText("Could not read everything") {
+		t.Errorf("a refused file scan reads as an empty answer: %v", h.texts())
+	}
+}
+
+func TestACompleteEmptyCollectionStillSaysNothingToShow(t *testing.T) {
+	h := newHarness(t, nil)
+	h.app.Model.SetTab(desktop.TabProcesses)
+	h.app.Model.Apply(desktop.ProcessesLoadedEvent{
+		Gen:    1,
+		Result: domain.Result[[]domain.Process]{Data: nil, Complete: true},
+	})
+	h.tester.Frame()
+	if !h.hasText("Nothing to show") {
+		t.Errorf("a complete empty scan does not say so: %v", h.texts())
+	}
+}
+
+func TestTheStatusClockIsLocalNotUTC(t *testing.T) {
+	// The service layer reports UTC, which scripts want. A window that
+	// printed the UTC hour would show a time eight hours off in China and
+	// make every row look stale.
+	utc := time.Date(2026, time.November, 28, 8, 34, 19, 0, time.UTC)
+	if got, want := localClock(utc), utc.Local().Format("15:04:05"); got != want {
+		t.Errorf("clock %q, want the local reading %q", got, want)
+	}
+	if _, offset := time.Now().Zone(); offset != 0 {
+		// Only meaningful away from UTC; say so rather than pass silently.
+		if localClock(utc) == "08:34:19" {
+			t.Errorf("a UTC time is printed as if it were local (%s)", localClock(utc))
+		}
+	}
+	if got := localClock(time.Time{}); got != "—" {
+		t.Errorf("an unset time reads %q, want a dash", got)
+	}
+}

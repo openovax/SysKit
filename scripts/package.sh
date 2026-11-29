@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# package.sh builds the installable desktop app for the platforms asked
+# for, and copies the matching CLI binary beside it.
+#
+#   ./scripts/package.sh darwin/universal,windows/amd64,linux/arm64
+#
+# The packaging itself is MyGo's: an app bundle and disk image on macOS, an
+# executable and installer on Windows, an executable with a desktop entry
+# and archives on Linux. This script runs it for the platforms asked for
+# and puts the CLI where a person will find it.
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$root"
+
+platforms="${1:-darwin/universal}"
+appdir="cmd/syskit-gui"
+config="$appdir/mygo.json"
+
+# MyGo reads its configuration from the directory of the app it packages,
+# and its "out" is where the products go, relative to that directory.
+if [[ ! -f "$config" ]]; then
+	echo "package.sh: $config is missing; the desktop package needs its name, identifier and version" >&2
+	exit 1
+fi
+
+version="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$config" || true)"
+if [[ -z "$version" ]]; then
+	echo "package.sh: $config has no version; a package needs one" >&2
+	exit 1
+fi
+out="$(sed -n 's/.*"out": *"\([^"]*\)".*/\1/p' "$config" || true)"
+if [[ -z "$out" ]]; then
+	echo "package.sh: $config has no out directory" >&2
+	exit 1
+fi
+# The products land under the app's directory; resolve out to the
+# repository's terms for the loop below.
+outdir="$appdir/$out"
+
+echo "packaging SysKit $version for $platforms"
+
+# MyGo's toolchain is a dependency of this module, so it runs through the
+# go command rather than needing a separate install.
+if ! go tool mygo build -platform "$platforms" "./$appdir"; then
+	echo "package.sh: mygo build failed" >&2
+	exit 1
+fi
+
+# The CLI travels with the app: one engine, two interfaces, and a person
+# who installs the window usually wants the scriptable half too.
+shopt -s nullglob
+for dir in "$outdir"/*/; do
+	platform="$(basename "$dir")"
+	goos="${platform%%-*}"
+	goarch="${platform##*-}"
+
+	built="bin/syskit-${platform}"
+	if [[ "$goarch" == "universal" ]]; then
+		# A universal package carries both architectures of the CLI too, so
+		# that the machine it installs on runs the one it has.
+		CGO_ENABLED=0 GOOS="$goos" GOARCH=arm64 \
+			go build -ldflags "-s -w -X main.version=$version" -o "$built.arm64" ./cmd/syskit
+		CGO_ENABLED=0 GOOS="$goos" GOARCH=amd64 \
+			go build -ldflags "-s -w -X main.version=$version" -o "$built.amd64" ./cmd/syskit
+		lipo -create -output "$built" "$built.arm64" "$built.amd64"
+		rm -f "$built.arm64" "$built.amd64"
+	else
+		CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" \
+			go build -ldflags "-s -w -X main.version=$version" -o "$built" ./cmd/syskit
+	fi
+
+	name="syskit"
+	[[ "$goos" == "windows" ]] && name="syskit.exe"
+	cp "$built" "${dir}${name}"
+	echo "  $platform: CLI at ${dir}${name}"
+done
+
+echo "done: $outdir/<os>-<arch>/"

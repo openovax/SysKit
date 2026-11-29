@@ -75,14 +75,14 @@ func trayMenu(window *structWindow, view *desktopui.App, settings config.Config,
 		{Label: text.CheckUpdates, Click: func(*mygo.MenuItem, *mygo.Window) {
 			// The answer shows on a card in the middle of the screen, not in the
 			// window: checking from the tray should not bring the window
-			// forward or take the focus from whatever the person is doing.
+			// forward or take the focus from whatever the person is doing, and with the window open it must not draw a dialog on top.
 			// The card is made after the menu's tracking ends, through the
 			// window's update: a window made inside it is the shape AppKit
 			// warns about and later crashes on.
 			window.onMainThread(view, settings, func() {
 				// The state is set before the card is made, so that the
 				// card's first frame is this check rather than the last one's.
-				view.OpenUpdates()
+				view.OpenUpdatesCard()
 				card.show()
 			})
 		}},

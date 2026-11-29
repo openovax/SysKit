@@ -124,7 +124,7 @@ func TestTheUpdateDialogNamesAnUnreachableSource(t *testing.T) {
 	h.app.Version = "0.1.0"
 	h.app.Model.SetTab(desktop.TabSettings)
 	h.tester.Frame()
-	h.app.openUpdates()
+	h.app.OpenUpdates()
 
 	// The check runs on its own goroutine; wait for the dialog's state.
 	waitForUpdateCheck(t, h)
@@ -152,7 +152,7 @@ func TestAnAvailableReleaseIsOffered(t *testing.T) {
 	h.app.Version = "0.1.0"
 	h.app.Model.SetTab(desktop.TabSettings)
 	h.tester.Frame()
-	h.app.openUpdates()
+	h.app.OpenUpdates()
 
 	waitForUpdateCheck(t, h)
 	h.tester.Frame()

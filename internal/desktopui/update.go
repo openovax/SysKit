@@ -19,6 +19,11 @@ import (
 type updateState struct {
 	// open is whether the dialog is up.
 	open bool
+	// inCard is whether the tray's card is the surface showing the answer.
+	// The window's dialog then stays shut: the card is outside the window,
+	// and drawing the answer in both would show it twice while the window is
+	// open.
+	inCard bool
 	// checking is true while the release source is being asked.
 	checking bool
 	// checkErr is set when the check itself could not run: no source
@@ -30,17 +35,23 @@ type updateState struct {
 	available string
 }
 
-// OpenUpdates shows the answer and asks the release source.
-//
-// The answer arrives later, so it opens at once saying it is checking: the
-// person sees their click was taken even when the network is slow. Where the
-// answer is drawn is the caller's: the settings page shows the window's
-// dialog, and the tray its own card.
-func (a *App) OpenUpdates() { a.openUpdates() }
+// OpenUpdates shows the answer in the window's dialog.
+func (a *App) OpenUpdates() { a.openUpdates(false) }
+
+// OpenUpdatesCard shows the answer on the tray's card instead. The window's
+// dialog stays shut whether or not the window is open, so checking from the
+// tray never puts the same answer on screen twice.
+func (a *App) OpenUpdatesCard() { a.openUpdates(true) }
 
 // openUpdates asks the release source and records the answer.
-func (a *App) openUpdates() {
+func (a *App) openUpdates(card bool) {
 	a.updates.open = true
+	a.updates.inCard = card
+	if !card && a.OnUpdateCardClose != nil {
+		// A card left open from an earlier check would be a second answer
+		// beside this one.
+		a.OnUpdateCardClose()
+	}
 	a.updates.available = ""
 	a.updates.latest = ""
 	a.updates.checkErr = nil
@@ -97,6 +108,7 @@ func (a *App) updatesChanged() {
 // closeUpdates dismisses it.
 func (a *App) closeUpdates() {
 	a.updates.open = false
+	a.updates.inCard = false
 	a.updates.checkErr = nil
 	a.updates.available = ""
 }
@@ -135,6 +147,11 @@ var errNoUpdateSource error = noUpdateSourceError{}
 
 // updateModal shows the update answer as MyGo's own modal.
 func (a *App) updateModal(c *ui.Context, p palette) {
+	if a.updates.inCard {
+		// The answer belongs to the tray's card this time; the window stays
+		// clear even when it is open behind it.
+		return
+	}
 	open := a.updates.open
 	ui.Modal(c, &open, func() {
 		ui.Column(c).Width(420).MaxWidthPercent(modalWidthPercent).Gap(14).Children(func() {

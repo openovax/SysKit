@@ -153,7 +153,7 @@ func (a *App) aboutSection(c *ui.Context, p palette, s *i18n.Strings) {
 			button(c, p, s.Settings.CheckUpdates, func() {
 				// The answer belongs to the app, not the page: it opens a
 				// dialog rather than a banner a person can scroll past.
-				a.openUpdates()
+				a.OpenUpdates()
 			})
 		})
 	})

@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
+	"github.com/openovax/syskit/internal/desktop"
 )
 
 // The tray's update card draws the same answer as the window's dialog, in a
@@ -150,5 +152,46 @@ func TestTheUpdateCardIsToldAgainWhenASlowCheckAnswers(t *testing.T) {
 	defer mu.Unlock()
 	if changes < 2 {
 		t.Errorf("the card was told %d times, want the check and its answer", changes)
+	}
+}
+
+func TestACheckFromTheTrayDoesNotAlsoOpenTheWindowsDialog(t *testing.T) {
+	// With the window open, a tray check drew both the card and the window's
+	// dialog: the state only said "an answer is up", not where it belongs.
+	previous := updateSource
+	updateSource = ""
+	defer func() { updateSource = previous }()
+
+	h := updateCardHarness(t)
+	h.app.Version = "0.1.0"
+	h.app.Model.SetTab(desktop.TabSettings)
+
+	h.app.OpenUpdatesCard()
+	h.tester.Frame()
+	if _, ok := h.tester.Find(h.app.strings.Settings.UpdateCurrent); !ok {
+		t.Fatalf("the card did not draw the answer: %v", h.texts())
+	}
+
+	window := ui.NewTester(h.app.View, 1180, 760)
+	window.Frame()
+	if _, ok := window.Find(h.app.strings.Settings.UpdateCurrent); ok {
+		t.Fatalf("the window drew the answer too: %v", window.Texts())
+	}
+}
+
+func TestTheWindowsDialogClosesTheCardItReplaces(t *testing.T) {
+	h := newHarness(t, nil)
+	closed := 0
+	h.app.OnUpdateCardClose = func() { closed++ }
+	h.app.updates.open = true
+	h.app.updates.inCard = true
+
+	h.app.OpenUpdates()
+
+	if closed != 1 {
+		t.Errorf("the card was closed %d times, want once", closed)
+	}
+	if h.app.updates.inCard {
+		t.Error("the answer stayed on the card")
 	}
 }

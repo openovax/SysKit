@@ -30,6 +30,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A check for updates started from the tray no longer also opens the
+  window's dialog when the window is open: the answer appears on the
+  card alone, and a card left open gives way to the window's dialog.
 - The packaged desktop app reports the version in `mygo.json` instead of
   `dev`, and its update check asks GitHub for this repository's latest
   release instead of saying that no source is configured.

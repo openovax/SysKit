@@ -103,6 +103,17 @@ type App struct {
 	// stale children. Rows whose values alone changed keep it.
 	portsGeneration uint64
 
+	processesTree ui.OutlineState[string]
+	// processesGeneration changes when the process tree presents other rows,
+	// for the same reason as portsGeneration.
+	processesGeneration uint64
+	// viewAsTree draws the process page as a parent/child tree; the list
+	// shows the same rows flat, for sorting and for finding one.
+	viewAsTree bool
+	// processTreeCache holds the process tree between frames, so that a
+	// pointer moving across the window does not rebuild it.
+	processTreeCache processTreeCache
+
 	// pending is what the frame asks for after it is built, so that a
 	// collection never starts in the middle of building widgets.
 	pending []func()
@@ -158,6 +169,7 @@ func New(model *desktop.Model, controller *desktop.Controller, store config.Stor
 		Store:       store,
 		theme:       config.ThemeSystem,
 		detailsOpen: true,
+		viewAsTree:  true,
 		Clipboard:   func(value string) { mygo.Clipboard.WriteText(value) },
 		// A headless frame is neither hidden nor inactive, as a test wants,
 		// and so is the time before the window exists.
@@ -912,6 +924,15 @@ func (a *App) headingActions(c *ui.Context, p palette) {
 	// A narrow window keeps the refresh button: exporting is a second
 	// action on the whole page, and the room is the table's.
 	if !a.narrow() {
+		if a.Model.Tab() == desktop.TabProcesses {
+			chosen := 0
+			if !a.viewAsTree {
+				chosen = 1
+			}
+			segmented(c, p, &chosen, s.Chrome.View, s.Chrome.Tree, s.Chrome.List).OnChange(func() {
+				a.viewAsTree = chosen == 0
+			})
+		}
 		if ui.Button(c, s.Chrome.ExportCSV).FontSize(12).Radius(metrics.ControlRadius).Clicked() {
 			a.pending = append(a.pending, func() { a.exportCurrentNow() })
 		}

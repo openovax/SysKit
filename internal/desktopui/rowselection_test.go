@@ -164,13 +164,9 @@ func TestALongValueShowsItsWholeAsATipOnHover(t *testing.T) {
 	if !ok {
 		t.Fatalf("the name is not on screen: %v", h.texts())
 	}
-	// The row's label box covers the whole row; the tip hangs on the cell's
-	// own text, at the start of the Name column.
-	column, ok := h.tester.AccessByRole(ui.RoleColumnHeader, h.app.strings.Tables.Name)
-	if !ok {
-		t.Fatalf("the Name column header is missing: %v", h.texts())
-	}
-	h.tester.Move(column.Bounds.X+12, row.Y+row.H/2)
+	// The tip hangs on the cell's own text, so the pointer rests on it; the
+	// first column also holds the tree's indent and arrow.
+	h.tester.Move(row.X+4, row.Y+row.H/2)
 	h.tester.Frame()
 	// A resting pointer alone shows nothing: the tip waits out its delay.
 	h.tester.Advance(300 * time.Millisecond)

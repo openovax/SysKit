@@ -76,29 +76,7 @@ func (m *Model) ProcessRowsFrom(rows []domain.Process) []ProcessRow {
 
 	keyed := uniqueKeys(service.FilterProcesses(rows, query), processIdentity)
 	sortKeyed(keyed, order, func(a, b domain.Process, column string) (bool, bool) {
-		switch column {
-		case "pid":
-			return a.PID < b.PID, true
-		case "name":
-			return a.Name < b.Name, true
-		case "cpu":
-			// Ties fall back to memory, so the default order reads the way
-			// a person ranks a machine: CPU first, and of two processes
-			// using as much CPU, the one holding more memory is heavier.
-			if a.CPUPercent == b.CPUPercent {
-				return a.MemoryRSS < b.MemoryRSS, true
-			}
-			return a.CPUPercent < b.CPUPercent, true
-		case "memory":
-			return a.MemoryRSS < b.MemoryRSS, true
-		case "disk_read":
-			return a.DiskReadRate < b.DiskReadRate, true
-		case "disk_write":
-			return a.DiskWriteRate < b.DiskWriteRate, true
-		case "connections":
-			return connections[a.PID] < connections[b.PID], true
-		}
-		return false, false
+		return processLess(a, b, column, connections)
 	})
 	out := make([]ProcessRow, len(keyed))
 	for i, row := range keyed {
@@ -243,6 +221,33 @@ func fileIdentity(f domain.FileOwner) string {
 
 func handleIdentity(h domain.Handle) string {
 	return strconv.FormatInt(int64(h.PID), 10) + "|" + h.HandleID + "|" + h.Type
+}
+
+// processLess orders two processes by a column, and reports whether the
+// column is one the table sorts by. Ties by CPU fall back to memory, so the
+// default order reads the way a person ranks a machine: CPU first, and of two
+// processes using as much CPU, the one holding more memory is heavier.
+func processLess(a, b domain.Process, column string, connections map[int32]int) (bool, bool) {
+	switch column {
+	case "pid":
+		return a.PID < b.PID, true
+	case "name":
+		return a.Name < b.Name, true
+	case "cpu":
+		if a.CPUPercent == b.CPUPercent {
+			return a.MemoryRSS < b.MemoryRSS, true
+		}
+		return a.CPUPercent < b.CPUPercent, true
+	case "memory":
+		return a.MemoryRSS < b.MemoryRSS, true
+	case "disk_read":
+		return a.DiskReadRate < b.DiskReadRate, true
+	case "disk_write":
+		return a.DiskWriteRate < b.DiskWriteRate, true
+	case "connections":
+		return connections[a.PID] < connections[b.PID], true
+	}
+	return false, false
 }
 
 // sortKeyed sorts rows by a column, when the column is one the table sorts

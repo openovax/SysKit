@@ -103,6 +103,9 @@ type Strings struct {
 		Copied          string
 		Live            string
 		LiveHint        string
+		View            string
+		Tree            string
+		List            string
 	}
 
 	// Status is the state of a collection, as the header reports it.
@@ -380,6 +383,9 @@ var english = Strings{
 		Copied          string
 		Live            string
 		LiveHint        string
+		View            string
+		Tree            string
+		List            string
 	}{
 		Search:          "Search",
 		SearchHint:      "Filter what is shown",
@@ -398,6 +404,9 @@ var english = Strings{
 		Copied:          "Copied",
 		Live:            "Live",
 		LiveHint:        "Updates while this window is in front",
+		View:            "View",
+		Tree:            "Tree",
+		List:            "List",
 	},
 	Status: struct {
 		Loading   string
@@ -809,6 +818,9 @@ var zhHans = Strings{
 		Copied          string
 		Live            string
 		LiveHint        string
+		View            string
+		Tree            string
+		List            string
 	}{
 		Search:          "搜索",
 		SearchHint:      "过滤当前列表",
@@ -827,6 +839,9 @@ var zhHans = Strings{
 		Copied:          "已复制",
 		Live:            "实时",
 		LiveHint:        "窗口在前台时自动更新",
+		View:            "视图",
+		Tree:            "树状",
+		List:            "列表",
 	},
 	Status: struct {
 		Loading   string

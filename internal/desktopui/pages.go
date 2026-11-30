@@ -346,6 +346,11 @@ func skeletonBar(c *ui.Context, p palette, width, height float32) {
 
 func (a *App) processesPage(c *ui.Context, p palette) {
 	s := a.strings
+	// The page reads either as a parent/child tree or as a flat list.
+	if a.viewAsTree {
+		a.processesTreePage(c, p, s)
+		return
+	}
 	rows := a.Model.ProcessRows()
 	a.searchBar(c, p, s.Chrome.SearchHint)
 
@@ -450,6 +455,177 @@ func (a *App) processesPage(c *ui.Context, p palette) {
 			a.detailsOpen = true
 		}
 	}
+}
+
+// processesTreePage draws the processes as a parent/child tree, folded to
+// its roots until a person opens a folder. The rows are the same ones the
+// list shows, ordered the same way, so switching views keeps the order.
+func (a *App) processesTreePage(c *ui.Context, p palette, s *i18n.Strings) {
+	a.searchBar(c, p, s.Chrome.SearchHint)
+	rows := a.Model.Processes().Rows
+	if len(rows) == 0 {
+		a.emptyForRows(c, p, s.Pages.Processes, a.Model.Processes().Loaded, a.Model.Processes().Complete)
+		return
+	}
+
+	search := a.Model.Search()
+	modelOrder := a.Model.ProcessSort()
+	if a.processTreeCache.stale(rows, search, modelOrder) {
+		tree := a.Model.ProcessTree()
+		if !a.processTreeCache.sameRoots(tree) {
+			a.processesGeneration++
+			a.processesTree.Generation = a.processesGeneration
+		}
+		a.processTreeCache.store(tree, rows, search, modelOrder)
+		// A search opens the path to each match, so a match is not hidden in
+		// a folder the search itself kept.
+		for _, key := range tree.Open {
+			a.processesTree.Open.Add(key)
+		}
+	}
+	tree := a.processTreeCache.tree
+	if len(tree.Roots) == 0 {
+		a.emptyForRows(c, p, s.Pages.Processes, true, a.Model.Processes().Complete)
+		return
+	}
+
+	byKey := tree.ByKey
+	roots := make([]string, len(tree.Roots))
+	for i, node := range tree.Roots {
+		roots[i] = node.Key
+	}
+	a.processesTree.List.RowHeight = metrics.RowHeight
+	order := desktopSort(modelOrder)
+	a.processesTree.List.Sort = &order
+	children := func(key string) []string {
+		node, ok := byKey[key]
+		if !ok || len(node.Children) == 0 {
+			return nil
+		}
+		keys := make([]string, len(node.Children))
+		for i, child := range node.Children {
+			keys[i] = child.Key
+		}
+		return keys
+	}
+	selected := treeRowIndex(tree.Roots, &a.processesTree.Open, a.Model.SelectedProcessIdentity())
+	a.processesTree.List.Selected = &selected
+
+	var columns []ui.TableColumn
+	var cells []func(key string)
+	add := func(column ui.TableColumn, cell func(key string)) {
+		columns = append(columns, column)
+		cells = append(cells, cell)
+	}
+	// The name leads, because the outline indents the row it opens and draws
+	// the arrow in the first column.
+	add(ui.TableColumn{Title: s.Tables.Name, ID: "name", Sortable: true}, func(key string) {
+		a.copyableText(c, p, byKey[key].Row.Process.Name, s.Tables.Name)
+	})
+	add(ui.TableColumn{Title: s.Tables.PID, ID: "pid", Width: 96, Sortable: true}, func(key string) {
+		a.copyableText(c, p, strconv.FormatInt(int64(byKey[key].Row.Process.PID), 10), s.Tables.PID)
+	})
+	if !a.narrow() {
+		add(ui.TableColumn{Title: s.Tables.PPID, ID: "ppid", Width: 70}, func(key string) {
+			ui.Text(c, strconv.FormatInt(int64(byKey[key].Row.Process.PPID), 10)).SingleLine()
+		})
+	}
+	add(ui.TableColumn{Title: s.Tables.CPU, ID: "cpu", Width: 78, Align: ui.End, Sortable: true}, func(key string) {
+		process := byKey[key].Row.Process
+		ui.Text(c, metricOrDash(process.MetricsUnknown, fmt.Sprintf("%.1f", process.CPUPercent))).SingleLine()
+	})
+	add(ui.TableColumn{Title: s.Tables.Memory, ID: "memory", Width: 96, Align: ui.End, Sortable: true}, func(key string) {
+		process := byKey[key].Row.Process
+		ui.Text(c, metricOrDash(process.MetricsUnknown, formatBytes(process.MemoryRSS))).SingleLine()
+	})
+	if !a.narrow() {
+		add(ui.TableColumn{Title: s.Tables.DiskRead, ID: "disk_read", Width: 84, Align: ui.End, Sortable: true}, func(key string) {
+			process := byKey[key].Row.Process
+			ui.Text(c, metricOrDash(process.MetricsUnknown, formatRate(process.DiskReadRate))).SingleLine()
+		})
+		add(ui.TableColumn{Title: s.Tables.DiskWrite, ID: "disk_write", Width: 84, Align: ui.End, Sortable: true}, func(key string) {
+			process := byKey[key].Row.Process
+			ui.Text(c, metricOrDash(process.MetricsUnknown, formatRate(process.DiskWriteRate))).SingleLine()
+		})
+		add(ui.TableColumn{Title: s.Tables.Connections, ID: "connections", Width: 76, Align: ui.End, Sortable: true}, func(key string) {
+			row := byKey[key].Row
+			if !row.ConnectionsKnown {
+				ui.Text(c, "—").SingleLine()
+				return
+			}
+			ui.Text(c, strconv.Itoa(row.Connections)).SingleLine()
+		})
+		add(ui.TableColumn{Title: s.Tables.User, ID: "user", Width: 120}, func(key string) {
+			ui.Text(c, accountName(byKey[key].Row.Process.Username)).SingleLine()
+		})
+		add(ui.TableColumn{Title: s.Tables.Status, ID: "status", Width: 84}, func(key string) {
+			ui.Text(c, s.ProcessStateName(byKey[key].Row.Process.Status)).SingleLine()
+		})
+	}
+	add(ui.TableColumn{Title: s.Tables.Actions, ID: "actions", Width: 88, Fixed: true}, func(key string) {
+		row := byKey[key].Row
+		if ui.Button(c, s.Details.Kill).FontSize(11).Radius(6).
+			Description(s.Details.KillHint).Clicked() {
+			a.pending = append(a.pending, func() { a.openKill(row) })
+		}
+	})
+	ui.OutlineTable(c, &a.processesTree, columns, roots, children, func(key string, col int) {
+		cells[col](key)
+	}).Grow(1)
+	a.applyTableSort(desktop.KindProcesses, order, a.Model.ProcessSort())
+
+	// A click on a row chooses it; a process that left the tree, as the
+	// search does to the ones beside a match, takes its selection with it.
+	current := a.Model.SelectedProcessIdentity()
+	switch {
+	case selected >= 0 && selected < a.processesTree.Rows():
+		if key := a.processesTree.Item(selected); key != current {
+			a.Model.SelectProcess(key)
+		}
+	case selected < 0:
+		if _, ok := byKey[current]; !ok && current != "" {
+			a.Model.SelectProcess("")
+		}
+	}
+
+	if chosen, ok := a.Model.SelectedProcess(); ok {
+		if a.detailsOpen {
+			a.processDetails(c, p, chosen)
+		} else if ui.Button(c, s.Details.Show).FontSize(12).
+			Radius(metrics.ControlRadius).Clicked() {
+			a.detailsOpen = true
+		}
+	}
+}
+
+// treeRowIndex returns the outline row that shows key, walking the roots and
+// the folders open as the outline does, or -1 when the row is folded away.
+func treeRowIndex(roots []desktop.ProcessNode, open *ui.Selection[string], key string) int {
+	if key == "" {
+		return -1
+	}
+	row := 0
+	var walk func(node desktop.ProcessNode) bool
+	walk = func(node desktop.ProcessNode) bool {
+		if node.Key == key {
+			return true
+		}
+		row++
+		if len(node.Children) > 0 && open.Has(node.Key) {
+			for _, child := range node.Children {
+				if walk(child) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	for _, root := range roots {
+		if walk(root) {
+			return row
+		}
+	}
+	return -1
 }
 
 // detailFor returns a process as its full read reports it, and asks for
@@ -1172,7 +1348,11 @@ func (a *App) applyTableSort(kind desktop.Kind, asked ui.SortOrder, current desk
 		// The rows are in a new order, so the head of that order is what a
 		// person asked to see. Left where the header was clicked, the table
 		// stayed at a scroll offset that now pointed into the middle.
-		a.processesTable.ScrollTo(0, ui.Start)
+		if a.viewAsTree {
+			a.processesTree.List.ScrollTo(0, ui.Start)
+		} else {
+			a.processesTable.ScrollTo(0, ui.Start)
+		}
 	case desktop.KindFiles:
 		a.Model.SortFiles(asked.Column)
 	case desktop.KindHandles:

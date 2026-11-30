@@ -3,6 +3,7 @@ package desktopui
 import (
 	"reflect"
 
+	"github.com/openovax/syskit/internal/desktop"
 	"github.com/openovax/syskit/internal/domain"
 	"github.com/openovax/syskit/internal/service"
 )
@@ -75,6 +76,53 @@ func (c *portTreeCache) store(tree service.PortTree, ports []domain.Port, proces
 	c.ports = ports
 	c.processes = processes
 	c.search = search
+	c.filled = true
+}
+
+// processTreeCache holds the process tree the page last built, with the
+// inputs it came from, so a frame that changes none of them does not walk the
+// processes again.
+type processTreeCache struct {
+	tree   desktop.ProcessTree
+	rows   []domain.Process
+	search string
+	order  desktop.SortOrder
+	filled bool
+}
+
+func (c *processTreeCache) stale(rows []domain.Process, search string, order desktop.SortOrder) bool {
+	if !c.filled || c.search != search || c.order != order {
+		return true
+	}
+	return !sameIdentity(c.rows, rows)
+}
+
+// sameRoots reports whether the tree presents the rows the cached one does,
+// in the same order: only then may the outline keep the rows it holds.
+func (c *processTreeCache) sameRoots(tree desktop.ProcessTree) bool {
+	if !c.filled {
+		return false
+	}
+	return sameProcessNodeKeys(c.tree.Roots, tree.Roots)
+}
+
+func sameProcessNodeKeys(a, b []desktop.ProcessNode) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i].Key != b[i].Key || !sameProcessNodeKeys(a[i].Children, b[i].Children) {
+			return false
+		}
+	}
+	return true
+}
+
+func (c *processTreeCache) store(tree desktop.ProcessTree, rows []domain.Process, search string, order desktop.SortOrder) {
+	c.tree = tree
+	c.rows = rows
+	c.search = search
+	c.order = order
 	c.filled = true
 }
 

@@ -4,11 +4,12 @@ import "testing"
 
 func TestProcessStateNamesBothLanguages(t *testing.T) {
 	tests := map[string]struct{ en, zh string }{
-		"sleep":   {"Sleeping", "休眠"},
-		"running": {"Running", "运行中"},
-		"S":       {"Sleeping", "休眠"},
-		"R":       {"Running", "运行中"},
-		"zombie":  {"Zombie", "僵尸"},
+		"sleep":     {"Sleeping", "休眠"},
+		"running":   {"Running", "运行中"},
+		"S":         {"Sleeping", "休眠"},
+		"R":         {"Running", "运行中"},
+		"zombie":    {"Zombie", "僵尸"},
+		"suspended": {"Suspended", "已挂起"},
 	}
 	for state, want := range tests {
 		if got := english.ProcessStateName(state); got != want.en {

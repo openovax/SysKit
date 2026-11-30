@@ -376,22 +376,36 @@ func (a *App) collect() {
 }
 
 // collecting reports whether the page's own collection is in flight.
+//
+// A refresh over rows already shown keeps the section ready and marks it
+// refreshing instead of loading, so the state alone says "not collecting"
+// while the scan still runs. Reading only the state made every tick start a
+// new scan and cancel the one in flight; on a platform whose scan outlasts
+// the period (Windows reads a process in several calls) that is the scan
+// that never finished, and the table froze on its first collection. Both
+// marks mean in flight.
 func (a *App) collecting() bool {
 	const loading = desktop.StateLoading
 	switch a.Model.Tab() {
 	case desktop.TabOverview:
-		return a.Model.Overview().State == loading
+		section := a.Model.Overview()
+		return section.State == loading || section.Refreshing
 	case desktop.TabProcesses:
-		return a.Model.Processes().State == loading
+		section := a.Model.Processes()
+		return section.State == loading || section.Refreshing
 	case desktop.TabPorts:
-		return a.Model.Ports().State == loading
+		section := a.Model.Ports()
+		return section.State == loading || section.Refreshing
 	case desktop.TabNetwork:
-		return a.Model.Connections().State == loading
+		section := a.Model.Connections()
+		return section.State == loading || section.Refreshing
 	case desktop.TabFiles:
 		if a.fileMode == fileModeHandle {
-			return a.Model.Handles().State == loading
+			section := a.Model.Handles()
+			return section.State == loading || section.Refreshing
 		}
-		return a.Model.Files().State == loading
+		section := a.Model.Files()
+		return section.State == loading || section.Refreshing
 	default:
 		return false
 	}

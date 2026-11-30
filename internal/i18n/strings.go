@@ -289,13 +289,14 @@ type Strings struct {
 	// Common is what several places say.
 	// ProcessState is how a process is running, as the platform reports it.
 	ProcessState struct {
-		Running  string
-		Sleeping string
-		Stopped  string
-		Zombie   string
-		Idle     string
-		Waiting  string
-		Unknown  string
+		Running   string
+		Sleeping  string
+		Stopped   string
+		Suspended string
+		Zombie    string
+		Idle      string
+		Waiting   string
+		Unknown   string
 	}
 
 	Common struct {
@@ -706,21 +707,23 @@ var english = Strings{
 		SaveFailed:      "Settings could not be saved: %v",
 	},
 	ProcessState: struct {
-		Running  string
-		Sleeping string
-		Stopped  string
-		Zombie   string
-		Idle     string
-		Waiting  string
-		Unknown  string
+		Running   string
+		Sleeping  string
+		Stopped   string
+		Suspended string
+		Zombie    string
+		Idle      string
+		Waiting   string
+		Unknown   string
 	}{
-		Running:  "Running",
-		Sleeping: "Sleeping",
-		Stopped:  "Stopped",
-		Zombie:   "Zombie",
-		Idle:     "Idle",
-		Waiting:  "Waiting",
-		Unknown:  "Unknown",
+		Running:   "Running",
+		Sleeping:  "Sleeping",
+		Stopped:   "Stopped",
+		Suspended: "Suspended",
+		Zombie:    "Zombie",
+		Idle:      "Idle",
+		Waiting:   "Waiting",
+		Unknown:   "Unknown",
 	},
 	Common: struct {
 		Yes     string
@@ -1127,21 +1130,23 @@ var zhHans = Strings{
 		SaveFailed:      "设置无法保存：%v",
 	},
 	ProcessState: struct {
-		Running  string
-		Sleeping string
-		Stopped  string
-		Zombie   string
-		Idle     string
-		Waiting  string
-		Unknown  string
+		Running   string
+		Sleeping  string
+		Stopped   string
+		Suspended string
+		Zombie    string
+		Idle      string
+		Waiting   string
+		Unknown   string
 	}{
-		Running:  "运行中",
-		Sleeping: "休眠",
-		Stopped:  "已停止",
-		Zombie:   "僵尸",
-		Idle:     "空闲",
-		Waiting:  "等待",
-		Unknown:  "未知",
+		Running:   "运行中",
+		Sleeping:  "休眠",
+		Stopped:   "已停止",
+		Suspended: "已挂起",
+		Zombie:    "僵尸",
+		Idle:      "空闲",
+		Waiting:   "等待",
+		Unknown:   "未知",
 	},
 	Common: struct {
 		Yes     string

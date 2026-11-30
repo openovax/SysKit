@@ -18,6 +18,8 @@ func (s *Strings) ProcessStateName(state string) string {
 		return s.ProcessState.Sleeping
 	case "stop", "stopped", "t":
 		return s.ProcessState.Stopped
+	case "suspended":
+		return s.ProcessState.Suspended
 	case "zombie", "z":
 		return s.ProcessState.Zombie
 	case "idle", "i":

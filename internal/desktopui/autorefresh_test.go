@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/openovax/syskit/internal/desktop"
+	"github.com/openovax/syskit/internal/domain"
 )
 
 // Live refresh has to actually collect. A switch that turns on and then
@@ -83,6 +84,32 @@ func TestLiveRefreshSkipsACollectionStillInFlight(t *testing.T) {
 	h.app.refreshTick()
 	if got := h.system.processScanCount(); got != before {
 		t.Errorf("%d scans while one was in flight, want none", got-before)
+	}
+}
+
+// A refresh over rows already shown keeps the section ready and marks it
+// refreshing, not loading. The tick used to read that as "not collecting" and
+// start a new scan, which superseded and cancelled the one in flight; on a
+// platform whose scan outlasts the period that cancelled scan was the only
+// one there would ever be, and the table froze on its first collection.
+func TestLiveRefreshSkipsARefreshStillInFlight(t *testing.T) {
+	h := newHarness(t, nil)
+	h.app.Model.SetTab(desktop.TabProcesses)
+	h.app.Model.SetAutoRefresh(true)
+	h.app.Model.Apply(desktop.ProcessesLoadedEvent{Gen: 1, Result: domain.Result[[]domain.Process]{
+		Data:     []domain.Process{{PID: 1, Name: "init"}},
+		Complete: true,
+	}})
+	h.app.Model.Apply(desktop.StartedEvent{What: desktop.KindProcesses, Gen: 2})
+	h.tester.Frame()
+
+	before := h.system.processScanCount()
+	h.app.refreshTick()
+	// The scan starts on its own goroutine, so give a wrong tick the moment it
+	// needs to be seen: a tick that started one is the bug.
+	time.Sleep(30 * time.Millisecond)
+	if got := h.system.processScanCount(); got != before {
+		t.Errorf("%d scans while a refresh was in flight, want none", got-before)
 	}
 }
 

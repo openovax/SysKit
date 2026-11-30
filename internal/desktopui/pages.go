@@ -391,8 +391,26 @@ func (a *App) processesPage(c *ui.Context, p palette) {
 		ui.Text(c, metricOrDash(process.MetricsUnknown, formatBytes(process.MemoryRSS))).SingleLine()
 	})
 	if !a.narrow() {
-		add(ui.TableColumn{Title: s.Tables.User, ID: "user", Width: 130}, func(row int) {
-			ui.Text(c, rows[row].Process.Username).SingleLine()
+		add(ui.TableColumn{Title: s.Tables.DiskRead, ID: "disk_read", Width: 84, Align: ui.End, Sortable: true}, func(row int) {
+			process := rows[row].Process
+			ui.Text(c, metricOrDash(process.MetricsUnknown, formatRate(process.DiskReadRate))).SingleLine()
+		})
+		add(ui.TableColumn{Title: s.Tables.DiskWrite, ID: "disk_write", Width: 84, Align: ui.End, Sortable: true}, func(row int) {
+			process := rows[row].Process
+			ui.Text(c, metricOrDash(process.MetricsUnknown, formatRate(process.DiskWriteRate))).SingleLine()
+		})
+		// A process's network traffic has no per-process counter on Windows,
+		// which Task Manager does not show either; the connections it holds do
+		// have one, and the number is what the column carries.
+		add(ui.TableColumn{Title: s.Tables.Connections, ID: "connections", Width: 76, Align: ui.End, Sortable: true}, func(row int) {
+			if !rows[row].ConnectionsKnown {
+				ui.Text(c, "—").SingleLine()
+				return
+			}
+			ui.Text(c, strconv.Itoa(rows[row].Connections)).SingleLine()
+		})
+		add(ui.TableColumn{Title: s.Tables.User, ID: "user", Width: 120}, func(row int) {
+			ui.Text(c, accountName(rows[row].Process.Username)).SingleLine()
 		})
 		add(ui.TableColumn{Title: s.Tables.Status, ID: "status", Width: 84}, func(row int) {
 			// The platform reports a state in its own words; the reader
@@ -461,7 +479,7 @@ func (a *App) processDetails(c *ui.Context, p palette, chosen desktop.ProcessRow
 		{s.Details.ParentPID, strconv.FormatInt(int64(process.PPID), 10)},
 		{s.Tables.Executable, process.Executable},
 		{s.Tables.Cmdline, process.Cmdline},
-		{s.Tables.User, process.Username},
+		{s.Tables.User, accountName(process.Username)},
 		{s.Tables.Memory, metricOrDash(process.MetricsUnknown, formatBytes(process.MemoryRSS))},
 		{s.Tables.Threads, metricOrDash(process.MetricsUnknown, strconv.FormatInt(int64(process.Threads), 10))},
 		{s.Tables.Status, s.ProcessStateName(process.Status)},
@@ -1188,6 +1206,16 @@ func formatBytes(bytes uint64) string {
 		}
 	}
 	return fmt.Sprintf("%.1f PiB", value/unit)
+}
+
+// accountName is the account part of a name a platform reports as
+// "DOMAIN\name" or "HOST\name": the table shows the person, not the device
+// they signed in on.
+func accountName(username string) string {
+	if i := strings.LastIndexByte(username, '\\'); i >= 0 {
+		return username[i+1:]
+	}
+	return username
 }
 
 // formatTime renders a timestamp, and nothing for the zero time: a process

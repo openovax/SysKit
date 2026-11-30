@@ -19,6 +19,12 @@ type ProcessRow struct {
 	Key      string
 	Identity string
 	Process  domain.Process
+	// Connections is how many connections the process owns, and
+	// ConnectionsKnown says whether the list carrying this row also carried
+	// that count. A failed connection read leaves the column unknown rather
+	// than showing a zero it did not measure.
+	Connections      int
+	ConnectionsKnown bool
 }
 
 // PortRow is one row of the Ports table.
@@ -65,6 +71,7 @@ func (m *Model) ProcessRowsFrom(rows []domain.Process) []ProcessRow {
 	m.mu.Lock()
 	query := m.query()
 	order := m.processOrder()
+	connections := m.processConnections
 	m.mu.Unlock()
 
 	keyed := uniqueKeys(service.FilterProcesses(rows, query), processIdentity)
@@ -84,12 +91,24 @@ func (m *Model) ProcessRowsFrom(rows []domain.Process) []ProcessRow {
 			return a.CPUPercent < b.CPUPercent, true
 		case "memory":
 			return a.MemoryRSS < b.MemoryRSS, true
+		case "disk_read":
+			return a.DiskReadRate < b.DiskReadRate, true
+		case "disk_write":
+			return a.DiskWriteRate < b.DiskWriteRate, true
+		case "connections":
+			return connections[a.PID] < connections[b.PID], true
 		}
 		return false, false
 	})
 	out := make([]ProcessRow, len(keyed))
 	for i, row := range keyed {
-		out[i] = ProcessRow{Key: row.Key, Identity: row.Identity, Process: row.Row}
+		out[i] = ProcessRow{
+			Key:              row.Key,
+			Identity:         row.Identity,
+			Process:          row.Row,
+			Connections:      connections[row.Row.PID],
+			ConnectionsKnown: connections != nil,
+		}
 	}
 	return out
 }

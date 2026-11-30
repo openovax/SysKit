@@ -265,7 +265,15 @@ func (c *Controller) collect(ctx context.Context, kind Kind, generation, process
 		if err != nil {
 			return c.failure(kind, generation, err)
 		}
-		return ProcessesLoadedEvent{Gen: generation, Result: result}
+		// The table's network column counts each process's connections, so
+		// the list travels with that count. A failed connection read costs the
+		// column its number, not the rows: the count is nil and the column
+		// says unknown.
+		var connections map[int32]int
+		if listed, connErr := c.services.Network.ListConnections(ctx); connErr == nil {
+			connections = countConnections(listed.Data)
+		}
+		return ProcessesLoadedEvent{Gen: generation, Result: result, Connections: connections}
 
 	case KindProcessDetail:
 		parsed, parseErr := parsePID(pid)
@@ -341,6 +349,17 @@ func (c *Controller) failure(kind Kind, generation uint64, err error) Event {
 		return CancelledEvent{What: kind, Gen: generation}
 	}
 	return FailedEvent{What: kind, Gen: generation, Err: err}
+}
+
+// countConnections counts the connections each process owns, by PID.
+func countConnections(connections []domain.Connection) map[int32]int {
+	counts := make(map[int32]int, len(connections))
+	for _, connection := range connections {
+		if connection.PID > 0 {
+			counts[connection.PID]++
+		}
+	}
+	return counts
 }
 
 // parsePID reads a process ID typed into the app, with the same rule the

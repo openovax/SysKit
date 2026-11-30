@@ -284,6 +284,11 @@ type Model struct {
 	// not for the process page's columns.
 	processesSummary bool
 
+	// processConnections counts the connections each held process owns, from
+	// the collection that landed with the list. Nil means the connection read
+	// failed with that list, which the column shows as unknown.
+	processConnections map[int32]int
+
 	// processDetails holds the full reads made on demand for the details
 	// card and the termination confirmation, keyed by process identity.
 	// They are dropped whenever a list lands: a PID reused by another

@@ -72,9 +72,15 @@ func (e OverviewLoadedEvent) Kind() Kind         { return KindOverview }
 func (e OverviewLoadedEvent) Generation() uint64 { return e.Gen }
 
 // ProcessesLoadedEvent carries a collected process list.
+//
+// Connections counts the connections each process holds, keyed by PID, so the
+// table shows the count without a collection of its own. It is nil when the
+// connection read failed, which the column reports as unknown rather than as
+// none.
 type ProcessesLoadedEvent struct {
-	Gen    uint64
-	Result domain.Result[[]domain.Process]
+	Gen         uint64
+	Result      domain.Result[[]domain.Process]
+	Connections map[int32]int
 }
 
 func (e ProcessesLoadedEvent) Kind() Kind         { return KindProcesses }
@@ -182,12 +188,12 @@ func (m *Model) Apply(event Event) {
 	case OverviewLoadedEvent:
 		m.overview.Apply(e.Result)
 	case ProcessesLoadedEvent:
-		m.applyProcesses(e.Result, 0, false)
+		m.applyProcesses(e.Result, 0, false, e.Connections)
 	case ProcessDetailLoadedEvent:
 		m.applyProcessDetail(e.Result)
 	case PortsLoadedEvent:
 		if e.Processes != nil {
-			m.applyProcesses(*e.Processes, e.ProcessesGen, true)
+			m.applyProcesses(*e.Processes, e.ProcessesGen, true, nil)
 		}
 		m.ports.Apply(e.Result)
 		m.prunePortSelection()
@@ -211,7 +217,7 @@ func (m *Model) Apply(event Event) {
 // collection or the summary the ports collection carried. A generation of
 // zero means the event's kind ordered it already; the embedded summary is
 // ordered here against the section's own collections.
-func (m *Model) applyProcesses(result domain.Result[[]domain.Process], generation uint64, summary bool) {
+func (m *Model) applyProcesses(result domain.Result[[]domain.Process], generation uint64, summary bool, connections map[int32]int) {
 	if generation != 0 {
 		if generation < m.applied[KindProcesses] {
 			return
@@ -220,6 +226,7 @@ func (m *Model) applyProcesses(result domain.Result[[]domain.Process], generatio
 	}
 	m.processes.Apply(result)
 	m.processesSummary = summary
+	m.processConnections = connections
 	// A list is the newest answer for every process it holds: the full reads
 	// kept for the card and the confirmation describe rows that just
 	// replaced them, and a PID reused by another program would answer with

@@ -315,6 +315,47 @@ func TestSortingTogglesDirectionAndKeepsRows(t *testing.T) {
 	}
 }
 
+// The network column counts the connections a process owns, and the count
+// travels with the list so the table needs no collection of its own.
+func TestProcessRowsCarryTheConnectionCount(t *testing.T) {
+	model := NewModel()
+	model.Apply(ProcessesLoadedEvent{
+		Gen: 1,
+		Result: domain.Result[[]domain.Process]{
+			Data:     testProcesses(),
+			Complete: true,
+		},
+		Connections: map[int32]int{10: 3, 30: 1},
+	})
+
+	counts := make(map[string]int)
+	for _, row := range model.ProcessRows() {
+		if !row.ConnectionsKnown {
+			t.Errorf("%s: count unknown, want it from the list", row.Process.Name)
+		}
+		counts[row.Process.Name] = row.Connections
+	}
+	if counts["node"] != 3 || counts["chrome"] != 0 || counts["postgres"] != 1 {
+		t.Errorf("counts %v, want node 3, chrome 0, postgres 1", counts)
+	}
+
+	model.SortProcesses("connections")
+	if got, want := processNames(model.ProcessRows()), []string{"chrome", "postgres", "node"}; !equalStrings(got, want) {
+		t.Errorf("by connections: %q, want %q", got, want)
+	}
+}
+
+// A list that landed without a connection read must say the count is unknown
+// rather than show a zero it never measured.
+func TestFailedConnectionReadLeavesTheColumnUnknown(t *testing.T) {
+	model := loadedProcesses(t, testProcesses())
+	for _, row := range model.ProcessRows() {
+		if row.ConnectionsKnown {
+			t.Errorf("%s: count known without a connection read", row.Process.Name)
+		}
+	}
+}
+
 func TestUnknownSortColumnKeepsCollectedOrder(t *testing.T) {
 	model := loadedProcesses(t, testProcesses())
 	model.mu.Lock()

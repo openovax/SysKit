@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"os"
 	"reflect"
 	"runtime"
 	"strings"
@@ -30,6 +31,11 @@ type resourceFakeSystem struct {
 	processCalls  int
 	getCalls      int
 	networkCalled int
+
+	releasedPIDs    []int32
+	releasedHandles []uint64
+	releasedPaths   []string
+	releaseErr      error
 }
 
 func (f *resourceFakeSystem) ListProcesses(context.Context) ([]domain.Process, error) {
@@ -47,6 +53,15 @@ func (f *resourceFakeSystem) GetProcess(ctx context.Context, pid int32) (*domain
 }
 
 func (f *resourceFakeSystem) KillProcess(context.Context, int32) error { return nil }
+
+// CloseFileHandle makes the fake a system a release can run on, and records
+// what it was asked to close.
+func (f *resourceFakeSystem) CloseFileHandle(_ context.Context, pid int32, handle uint64, path string) error {
+	f.releasedPIDs = append(f.releasedPIDs, pid)
+	f.releasedHandles = append(f.releasedHandles, handle)
+	f.releasedPaths = append(f.releasedPaths, path)
+	return f.releaseErr
+}
 
 func (f *resourceFakeSystem) TerminateProcess(context.Context, int32, domain.TerminationKind) error {
 	return domain.ErrUnsupportedTermination
@@ -92,7 +107,7 @@ func TestResourceServicesUseProvidedProcessService(t *testing.T) {
 
 func TestFileServicePreservesPartialRowsAndAssociatesNames(t *testing.T) {
 	system := &resourceFakeSystem{
-		files:     []domain.FileOwner{{PID: 9, Path: "/tmp/a", FD: "3", LockState: domain.FileLockStateUnknown}},
+		files:     []domain.FileOwner{{PID: 9, Path: "/tmp/a", FD: "3"}},
 		fileErr:   domain.ErrPartialResult,
 		processes: map[int32]*domain.Process{9: {PID: 9, Name: "demo"}},
 	}
@@ -100,7 +115,7 @@ func TestFileServicePreservesPartialRowsAndAssociatesNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.Complete || len(result.Data) != 1 || result.Data[0].Process != "demo" || result.Data[0].LockState != domain.FileLockStateUnknown || len(result.Warnings) != 1 {
+	if result.Complete || len(result.Data) != 1 || result.Data[0].Process != "demo" || len(result.Warnings) != 1 {
 		t.Fatalf("unexpected result: %#v", result)
 	}
 }
@@ -254,11 +269,11 @@ func TestFileServiceUsesPartialProcessDataAndCarriesProcessWarnings(t *testing.T
 	}
 }
 
-func TestFileServiceForcesUnknownLockStateAndSorts(t *testing.T) {
+func TestFileServiceSortsOwners(t *testing.T) {
 	system := &resourceFakeSystem{
 		files: []domain.FileOwner{
-			{PID: 9, Path: "/b", FD: "2", LockState: domain.FileLockStateLocked},
-			{PID: 9, Path: "/a", FD: "10", LockState: domain.FileLockStateUnlocked},
+			{PID: 9, Path: "/b", FD: "2"},
+			{PID: 9, Path: "/a", FD: "10"},
 			{PID: 9, Path: "/a", FD: "9"},
 			{PID: 1, Path: "/z", FD: "1"},
 		},
@@ -282,11 +297,6 @@ func TestFileServiceForcesUnknownLockStateAndSorts(t *testing.T) {
 		got := result.Data[i]
 		if got.PID != want[i].pid || got.Path != want[i].path || got.FD != want[i].fd {
 			t.Fatalf("data[%d] = %#v, want %+v", i, got, want[i])
-		}
-	}
-	for _, owner := range result.Data {
-		if owner.LockState != domain.FileLockStateUnknown {
-			t.Fatalf("lock state = %q, want unknown", owner.LockState)
 		}
 	}
 }
@@ -531,4 +541,66 @@ func containsWarning(warnings []string, part string) bool {
 		}
 	}
 	return false
+}
+
+// Releasing a handle keeps the terminator's boundary: never this process, and
+// never another user's. The handle is parsed after the ownership check, so a
+// refused owner never reaches the platform.
+func TestFileServiceReleaseHandleChecksWhoAndWhat(t *testing.T) {
+	const path = "/tmp/locked"
+	ownedBy := func(owner string) *resourceFakeSystem {
+		return &resourceFakeSystem{processes: map[int32]*domain.Process{9: {PID: 9, Name: "nine", Username: owner}}}
+	}
+
+	t.Run("own process", func(t *testing.T) {
+		err := NewFileService(&resourceFakeSystem{}).ReleaseHandle(context.Background(), int32(os.Getpid()), "55", path)
+		if !errors.Is(err, ErrReleasingSelf) {
+			t.Fatalf("error = %v, want ErrReleasingSelf", err)
+		}
+	})
+	t.Run("another user", func(t *testing.T) {
+		system := ownedBy("other")
+		service := NewFileService(system)
+		service.SetCurrentUserForTest("dev")
+		err := service.ReleaseHandle(context.Background(), 9, "55", path)
+		if !errors.Is(err, domain.ErrNotOwned) {
+			t.Fatalf("error = %v, want ErrNotOwned", err)
+		}
+		if len(system.releasedPIDs) != 0 {
+			t.Fatalf("released %v, want nothing closed", system.releasedPIDs)
+		}
+	})
+	t.Run("owner unreadable", func(t *testing.T) {
+		system := ownedBy("")
+		service := NewFileService(system)
+		service.SetCurrentUserForTest("dev")
+		if err := service.ReleaseHandle(context.Background(), 9, "55", path); !errors.Is(err, domain.ErrNotOwned) {
+			t.Fatalf("error = %v, want ErrNotOwned", err)
+		}
+	})
+	t.Run("not a handle number", func(t *testing.T) {
+		system := ownedBy("dev")
+		service := NewFileService(system)
+		service.SetCurrentUserForTest("dev")
+		err := service.ReleaseHandle(context.Background(), 9, "abc", path)
+		if err == nil || !strings.Contains(err.Error(), "not a handle number") {
+			t.Fatalf("error = %v, want a handle-number refusal", err)
+		}
+		if len(system.releasedPIDs) != 0 {
+			t.Fatalf("released %v, want nothing closed", system.releasedPIDs)
+		}
+	})
+	t.Run("released", func(t *testing.T) {
+		system := ownedBy("dev")
+		service := NewFileService(system)
+		service.SetCurrentUserForTest("dev")
+		if err := service.ReleaseHandle(context.Background(), 9, "55", path); err != nil {
+			t.Fatal(err)
+		}
+		if len(system.releasedPIDs) != 1 || system.releasedPIDs[0] != 9 ||
+			system.releasedHandles[0] != 55 || system.releasedPaths[0] != path {
+			t.Fatalf("released %v/%v/%v, want 9/55/%s",
+				system.releasedPIDs, system.releasedHandles, system.releasedPaths, path)
+		}
+	})
 }

@@ -298,11 +298,10 @@ func (p *ProcFSProvider) scanProcess(ctx context.Context, pid int32, query *File
 			scanErrors = append(scanErrors, fmt.Errorf("read fdinfo FD %s: %w", fd, ClassifyPermission(accessErr)))
 		}
 		files = append(files, domain.FileOwner{
-			PID:       pid,
-			Path:      target,
-			FD:        fd,
-			Access:    access,
-			LockState: domain.FileLockStateUnknown,
+			PID:    pid,
+			Path:   target,
+			FD:     fd,
+			Access: access,
 		})
 	}
 

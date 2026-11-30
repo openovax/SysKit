@@ -856,7 +856,7 @@ func TestFileOwnersJSONAndWarnings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	requireContains(t, stdout, `"complete": false`, `"lock_state": "unknown"`, `"process": "demo"`)
+	requireContains(t, stdout, `"complete": false`, `"process": "demo"`)
 	requireContains(t, stderr, "partial result")
 	if system.fileCalls != 1 || system.gotFilePath != testFilePath {
 		t.Fatalf("file calls = %d, path = %q", system.fileCalls, system.gotFilePath)
@@ -890,10 +890,10 @@ func TestFileListTableColumnsAndSorting(t *testing.T) {
 	if len(lines) != 4 {
 		t.Fatalf("lines = %#v", lines)
 	}
-	requireFields(t, lines[0], []string{"PID", "PROCESS", "PATH", "FD", "ACCESS", "LOCK_STATE"})
+	requireFields(t, lines[0], []string{"PID", "PROCESS", "PATH", "FD", "ACCESS"})
 	checkRow := func(line, path, fd, access string) {
 		t.Helper()
-		requireFields(t, line, []string{"9", "nine", path, fd, access, "unknown"})
+		requireFields(t, line, []string{"9", "nine", path, fd, access})
 	}
 	checkRow(lines[1], "/a", "10", "read")
 	checkRow(lines[2], "/a", "9", "read-write")
@@ -1040,7 +1040,7 @@ func TestEmptyResourceTablesPrintOnlyHeaders(t *testing.T) {
 		args   []string
 		header []string
 	}{
-		{args: []string{"file", "list", "9"}, header: []string{"PID", "PROCESS", "PATH", "FD", "ACCESS", "LOCK_STATE"}},
+		{args: []string{"file", "list", "9"}, header: []string{"PID", "PROCESS", "PATH", "FD", "ACCESS"}},
 		{args: []string{"handle", "list", "9"}, header: []string{"PID", "PROCESS", "TYPE", "ID", "NAME"}},
 	}
 	for _, tt := range tests {

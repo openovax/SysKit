@@ -73,11 +73,10 @@ func TestDarwinProviderListsVNodeAndSocket(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantFiles := []domain.FileOwner{{
-		PID:       7,
-		Path:      "/tmp/demo",
-		FD:        "3",
-		Access:    "read-write",
-		LockState: domain.FileLockStateUnknown,
+		PID:    7,
+		Path:   "/tmp/demo",
+		FD:     "3",
+		Access: "read-write",
 	}}
 	if !reflect.DeepEqual(files, wantFiles) {
 		t.Fatalf("files = %#v, want %#v", files, wantFiles)
@@ -543,7 +542,7 @@ func TestDarwinProviderIdentityChangeSkipsPIDInWholeSystemScan(t *testing.T) {
 	if !errors.Is(err, domain.ErrPartialResult) || !errors.Is(err, domain.ErrProcessNotFound) {
 		t.Fatalf("owners error = %v, want partial ErrProcessNotFound", err)
 	}
-	want := []domain.FileOwner{{PID: 10, Path: target, FD: "3", Access: "read", LockState: domain.FileLockStateUnknown}}
+	want := []domain.FileOwner{{PID: 10, Path: target, FD: "3", Access: "read"}}
 	if !reflect.DeepEqual(owners, want) {
 		t.Fatalf("owners = %#v, want only confirmed PID 10: %#v", owners, want)
 	}
@@ -687,8 +686,8 @@ func TestDarwinProviderFindFileOwnersMatchesSymlinkAndHardLink(t *testing.T) {
 				t.Fatal(err)
 			}
 			want := []domain.FileOwner{
-				{PID: 2, Path: realPath, FD: "2", Access: "read", LockState: domain.FileLockStateUnknown},
-				{PID: 10, Path: hardPath, FD: "10", Access: "read-write", LockState: domain.FileLockStateUnknown},
+				{PID: 2, Path: realPath, FD: "2", Access: "read"},
+				{PID: 10, Path: hardPath, FD: "10", Access: "read-write"},
 			}
 			if !reflect.DeepEqual(owners, want) {
 				t.Fatalf("owners = %#v, want %#v", owners, want)
@@ -746,7 +745,7 @@ func TestDarwinProviderMissingQueryUsesCleanedAbsolutePath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []domain.FileOwner{{PID: 2, Path: candidate, FD: "2", Access: "read", LockState: domain.FileLockStateUnknown}}
+	want := []domain.FileOwner{{PID: 2, Path: candidate, FD: "2", Access: "read"}}
 	if !reflect.DeepEqual(owners, want) {
 		t.Fatalf("owners = %#v, want %#v", owners, want)
 	}

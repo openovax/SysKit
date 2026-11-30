@@ -468,11 +468,10 @@ func TestWindowsProviderListsFilesAndHandles(t *testing.T) {
 
 	files, err := provider.FindProcessFiles(context.Background(), 7)
 	wantFiles := []domain.FileOwner{{
-		PID:       7,
-		Path:      `C:\Temp\demo.txt`,
-		FD:        "2",
-		Access:    "read-write",
-		LockState: domain.FileLockStateUnknown,
+		PID:    7,
+		Path:   `C:\Temp\demo.txt`,
+		FD:     "2",
+		Access: "read-write",
 	}}
 	if err != nil || !reflect.DeepEqual(files, wantFiles) {
 		t.Fatalf("files = %#v, %v; want %#v", files, err, wantFiles)
@@ -757,7 +756,7 @@ func TestWindowsProviderMissingTargetUsesCaseInsensitiveNormalizedFallback(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []domain.FileOwner{{PID: 2, Path: `c:\temp\missing.txt`, FD: "10", LockState: domain.FileLockStateUnknown}}
+	want := []domain.FileOwner{{PID: 2, Path: `c:\temp\missing.txt`, FD: "10"}}
 	if !reflect.DeepEqual(owners, want) {
 		t.Fatalf("owners = %#v, want %#v", owners, want)
 	}
@@ -783,7 +782,7 @@ func TestWindowsProviderExistingTargetUsesIdentityOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []domain.FileOwner{{PID: 10, Path: `C:\Temp\hardlink.txt`, FD: "10", LockState: domain.FileLockStateUnknown}}
+	want := []domain.FileOwner{{PID: 10, Path: `C:\Temp\hardlink.txt`, FD: "10"}}
 	if !reflect.DeepEqual(owners, want) {
 		t.Fatalf("owners = %#v, want identity-matched hard link only", owners)
 	}
@@ -831,7 +830,7 @@ func TestWindowsProviderQueryTargetMissingVersusOpenFailures(t *testing.T) {
 				if err != nil {
 					t.Fatalf("owners error = %v, want successful missing-target fallback", err)
 				}
-				want := []domain.FileOwner{{PID: 7, Path: query, FD: "2", LockState: domain.FileLockStateUnknown}}
+				want := []domain.FileOwner{{PID: 7, Path: query, FD: "2"}}
 				if !reflect.DeepEqual(owners, want) {
 					t.Fatalf("owners = %#v, want %#v", owners, want)
 				}
@@ -1268,6 +1267,9 @@ type fakeNativeAPI struct {
 	duplicateCalls  []fakeDuplicateCall
 	duplicateErrors map[windows.Handle]error
 	duplicateHook   func(windows.Handle, int)
+	// closedSources are the source handles a duplicate closed in place, as
+	// DUPLICATE_CLOSE_SOURCE does.
+	closedSources []windows.Handle
 
 	fileTypes      map[windows.Handle]uint32
 	fileTypeErrors map[windows.Handle]error
@@ -1457,8 +1459,11 @@ func (f *fakeNativeAPI) duplicateHandle(sourceProcess, sourceHandle, targetProce
 	if err := f.duplicateErrors[sourceHandle]; err != nil {
 		return err
 	}
-	if options != windows.DUPLICATE_SAME_ACCESS {
+	if options != windows.DUPLICATE_SAME_ACCESS && options != windows.DUPLICATE_SAME_ACCESS|windows.DUPLICATE_CLOSE_SOURCE {
 		return fmt.Errorf("unexpected duplicate options %#x", options)
+	}
+	if options&windows.DUPLICATE_CLOSE_SOURCE != 0 {
+		f.closedSources = append(f.closedSources, sourceHandle)
 	}
 	handle := f.nextDuplicateHandle
 	f.nextDuplicateHandle++
@@ -1561,4 +1566,122 @@ func (f *fakeNativeAPI) sourceOfLocked(handle windows.Handle) windows.Handle {
 
 func utf16PointerString(value *uint16) string {
 	return windows.UTF16PtrToString(value)
+}
+
+// Closing a handle is checking it, then closing it in place. The check
+// matters: a handle value is reused once the original closes, so a stale row
+// must not close whatever took its place.
+func TestCloseFileHandleChecksThePathThenCloses(t *testing.T) {
+	const path = `C:\Temp\locked.txt`
+	native := newFakeNativeAPI(nil)
+	native.paths[55] = path
+	provider := newResourceProvider(native)
+
+	if err := provider.CloseFileHandle(context.Background(), 7, 55, path); err != nil {
+		t.Fatalf("CloseFileHandle error = %v", err)
+	}
+	if len(native.duplicateCalls) != 2 {
+		t.Fatalf("%d duplicate calls, want a check and a close", len(native.duplicateCalls))
+	}
+	check, closeCall := native.duplicateCalls[0], native.duplicateCalls[1]
+	if check.options != windows.DUPLICATE_SAME_ACCESS {
+		t.Errorf("check options = %#x, want a plain duplicate", check.options)
+	}
+	if closeCall.options&windows.DUPLICATE_CLOSE_SOURCE == 0 {
+		t.Errorf("close options = %#x, want DUPLICATE_CLOSE_SOURCE", closeCall.options)
+	}
+	if len(native.closedSources) != 1 || native.closedSources[0] != 55 {
+		t.Errorf("closed sources = %v, want the handle 55", native.closedSources)
+	}
+}
+
+func TestCloseFileHandleRefusesAHandleThatMoved(t *testing.T) {
+	native := newFakeNativeAPI(nil)
+	native.paths[55] = `C:\Temp\other.txt`
+	provider := newResourceProvider(native)
+
+	err := provider.CloseFileHandle(context.Background(), 7, 55, `C:\Temp\locked.txt`)
+	if !errors.Is(err, ErrHandleChanged) {
+		t.Fatalf("error = %v, want ErrHandleChanged", err)
+	}
+	if len(native.duplicateCalls) != 1 {
+		t.Errorf("%d duplicate calls, want only the check", len(native.duplicateCalls))
+	}
+	if len(native.closedSources) != 0 {
+		t.Errorf("closed sources = %v, want nothing closed", native.closedSources)
+	}
+}
+
+// A call withdrawn between duplicating a handle and using it must not leak
+// the copy: the source is untouched, the probe is closed.
+func TestCloseFileHandleClosesTheProbeWhenWithdrawn(t *testing.T) {
+	const path = `C:\Temp\locked.txt`
+	native := newFakeNativeAPI(nil)
+	native.paths[55] = path
+	ctx, cancel := context.WithCancel(context.Background())
+	native.duplicateHook = func(_ windows.Handle, call int) {
+		if call == 1 {
+			cancel()
+		}
+	}
+	provider := newResourceProvider(native)
+
+	err := provider.CloseFileHandle(ctx, 7, 55, path)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("error = %v, want context.Canceled", err)
+	}
+	if len(native.closedSources) != 0 {
+		t.Errorf("closed sources = %v, want the source untouched", native.closedSources)
+	}
+	if !native.closed[1000] {
+		t.Error("the duplicated probe handle was not closed")
+	}
+}
+
+// And the same when the withdrawal lands between closing the source and
+// closing our copy of it.
+// A withdrawal that lands after the close has already happened is not a
+// failure: the source is gone and the copy is still ours to close.
+func TestCloseFileHandleKeepsAClosureThatLanded(t *testing.T) {
+	const path = `C:\Temp\locked.txt`
+	native := newFakeNativeAPI(nil)
+	native.paths[55] = path
+	ctx, cancel := context.WithCancel(context.Background())
+	native.duplicateHook = func(_ windows.Handle, call int) {
+		if call == 2 {
+			cancel()
+		}
+	}
+	provider := newResourceProvider(native)
+
+	if err := provider.CloseFileHandle(ctx, 7, 55, path); err != nil {
+		t.Fatalf("CloseFileHandle error = %v, want the release kept", err)
+	}
+	if len(native.closedSources) != 1 || native.closedSources[0] != 55 {
+		t.Errorf("closed sources = %v, want the handle 55", native.closedSources)
+	}
+	if !native.closed[1001] {
+		t.Error("the copy of the closed handle was not closed")
+	}
+}
+
+// A handle whose identity cannot be read - a process's current directory is
+// opened with no data access - still names its file by its canonical path,
+// and leaving it out made the holder of a folder invisible and undeletable.
+func TestWindowsProviderUnreadableIdentityMatchesTheCanonicalPath(t *testing.T) {
+	query := `D:\work\logs`
+	native := newFakeNativeAPI([]systemExtendedHandleEntry{{UniqueProcessId: 2, HandleValue: 2}})
+	native.paths[2] = query
+	native.fileInfoErrors[2] = windows.ERROR_ACCESS_DENIED
+	native.targetInfo = testFileInformation(7, 0x0102030405060708)
+	provider := newResourceProvider(native)
+
+	owners, err := provider.FindFileOwners(context.Background(), query)
+	if err != nil && !errors.Is(err, domain.ErrPartialResult) {
+		t.Fatalf("owners error = %v, want a partial answer", err)
+	}
+	want := []domain.FileOwner{{PID: 2, Path: query, FD: "2"}}
+	if !reflect.DeepEqual(owners, want) {
+		t.Fatalf("owners = %#v, want %#v", owners, want)
+	}
 }

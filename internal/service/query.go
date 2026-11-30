@@ -78,15 +78,14 @@ func (q Query) MatchPort(protocol, localAddr string, localPort uint32, state str
 	)
 }
 
-// MatchFile reports whether a file owner matches, over its path, owner and
-// descriptor.
+// MatchFile reports whether a file owner matches, over its path, owner,
+// descriptor, access and PID.
 func (q Query) MatchFile(owner domain.FileOwner) bool {
 	return q.Matches(
 		owner.Path,
 		owner.Process,
 		owner.FD,
 		owner.Access,
-		owner.LockState,
 		strconv.FormatInt(int64(owner.PID), 10),
 	)
 }

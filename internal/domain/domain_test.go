@@ -66,20 +66,17 @@ func TestHandleNameJSONOmitsEmptyName(t *testing.T) {
 	}
 }
 
-func TestFileOwnerLockStateJSON(t *testing.T) {
-	item := FileOwner{PID: 7, Process: "demo", Path: "/tmp/a", LockState: FileLockStateUnknown}
+func TestFileOwnerJSONKeepsEmptyAccessOut(t *testing.T) {
+	item := FileOwner{PID: 7, Process: "demo", Path: "/tmp/a"}
 	data, err := json.Marshal(item)
 	if err != nil {
 		t.Fatal(err)
 	}
 	got := string(data)
-	if !strings.Contains(got, `"lock_state":"unknown"`) {
-		t.Fatalf("lock state missing: %s", got)
+	if strings.Contains(got, `"access"`) {
+		t.Fatalf("empty access leaked: %s", got)
 	}
-	if strings.Contains(got, `"locked"`) {
-		t.Fatalf("legacy boolean leaked: %s", got)
-	}
-	if FileLockStateUnknown != "unknown" || FileLockStateLocked != "locked" || FileLockStateUnlocked != "unlocked" {
-		t.Fatal("unexpected lock state constants")
+	if !strings.Contains(got, `"path":"/tmp/a"`) {
+		t.Fatalf("path missing: %s", got)
 	}
 }

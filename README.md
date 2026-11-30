@@ -41,7 +41,8 @@ taken from a live session.</sub>
 Read-only by default. Every command the CLI ships lists, filters and
 exports; it does not kill processes, close handles, unlock files or
 elevate itself. The desktop window can end a process the current user
-owns, after a confirmation — see [Desktop app](#desktop-app). A system tool
+owns, or — on Windows — release a file by closing one of its handles,
+each after a confirmation — see [Desktop app](#desktop-app). A system tool
 that changes state before it can explain it is harder to trust than one
 that only reports.
 
@@ -270,11 +271,12 @@ reported as a count per cause, not as one line per process.
 ## Safety and limits
 
 SysKit ends only processes the current user owns, and it never elevates
-itself to end someone else's: "not yours" is reported, not escalated. It
-does not close handles, unlock files, or force-delete anything. File lock
-state is always `unknown`: this version enumerates open files rather than
-negotiating locks, and reporting "unlocked" for "not checked" would be a
-lie a person could act on.
+itself to end someone else's: "not yours" is reported, not escalated. On
+Windows it can also release a file by closing the handle one of those
+processes holds on it, and it refuses that for its own process or another
+user's. It does not force-delete anything. The file pages say which processes
+hold a path open; they do not report byte-range locks, which these platforms
+do not attribute to a process for an unprivileged caller.
 
 ## Build and package
 

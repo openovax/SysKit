@@ -165,7 +165,9 @@ func TestARefusedScanSaysSoInsteadOfNothingToShow(t *testing.T) {
 	}
 }
 
-func TestAFileAnswerThatWasRefusedSaysSo(t *testing.T) {
+// A file answer that read only part of the machine still answered: the
+// handles it was refused are expected, not a question that could not run.
+func TestAFileAnswerThatReadOnlyPartSaysSo(t *testing.T) {
 	h := newHarness(t, nil)
 	h.app.Model.SetTab(desktop.TabFiles)
 	h.app.Model.Apply(desktop.FilesLoadedEvent{
@@ -177,8 +179,14 @@ func TestAFileAnswerThatWasRefusedSaysSo(t *testing.T) {
 		},
 	})
 	h.tester.Frame()
-	if !h.hasText("Could not read everything") {
-		t.Errorf("a refused file scan reads as an empty answer: %v", h.texts())
+	if h.hasText(h.app.strings.Empty.NothingToShow) {
+		t.Errorf("a partial file scan is presented as a complete empty answer: %v", h.texts())
+	}
+	if !h.hasText(h.app.strings.Empty.PartialNothing) {
+		t.Errorf("a partial file scan does not say what it read: %v", h.texts())
+	}
+	if !h.hasText(h.app.strings.Empty.PartialNothingHint) {
+		t.Errorf("a partial file scan does not say what may be missing: %v", h.texts())
 	}
 }
 

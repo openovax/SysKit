@@ -98,7 +98,6 @@ func Files() Spec[domain.FileOwner] {
 		{Header: "PATH", Value: func(f domain.FileOwner) string { return f.Path }},
 		{Header: "FD", Value: func(f domain.FileOwner) string { return f.FD }},
 		{Header: "ACCESS", Value: func(f domain.FileOwner) string { return f.Access }},
-		{Header: "LOCK_STATE", Value: func(f domain.FileOwner) string { return f.LockState }},
 	}}
 }
 

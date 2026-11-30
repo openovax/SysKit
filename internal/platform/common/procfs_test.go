@@ -30,11 +30,10 @@ func TestProcFSProviderListsFilesAndHandles(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantFiles := []domain.FileOwner{{
-		PID:       pid,
-		Path:      "/tmp/demo",
-		FD:        "3",
-		Access:    "read-write",
-		LockState: domain.FileLockStateUnknown,
+		PID:    pid,
+		Path:   "/tmp/demo",
+		FD:     "3",
+		Access: "read-write",
 	}}
 	if !reflect.DeepEqual(files, wantFiles) {
 		t.Fatalf("files = %#v, want %#v", files, wantFiles)
@@ -147,8 +146,8 @@ func TestProcFSProviderFindFileOwnersMatchesSymlinkAndHardLink(t *testing.T) {
 				t.Fatal(err)
 			}
 			want := []domain.FileOwner{
-				{PID: 2, Path: realPath, FD: "2", Access: "read", LockState: domain.FileLockStateUnknown},
-				{PID: 10, Path: hardPath, FD: "10", Access: "read-write", LockState: domain.FileLockStateUnknown},
+				{PID: 2, Path: realPath, FD: "2", Access: "read"},
+				{PID: 10, Path: hardPath, FD: "10", Access: "read-write"},
 			}
 			if !reflect.DeepEqual(owners, want) {
 				t.Fatalf("owners = %#v, want %#v", owners, want)
@@ -207,11 +206,10 @@ func TestProcFSProviderRejectsFDDisappearingBeforeIdentityMatch(t *testing.T) {
 					t.Fatalf("owners error = %v, want partial result", err)
 				}
 				want := []domain.FileOwner{{
-					PID:       otherPID,
-					Path:      target,
-					FD:        "3",
-					Access:    "read-write",
-					LockState: domain.FileLockStateUnknown,
+					PID:    otherPID,
+					Path:   target,
+					FD:     "3",
+					Access: "read-write",
 				}}
 				if !reflect.DeepEqual(owners, want) {
 					t.Fatalf("owners = %#v, want only surviving owner %#v", owners, want)
@@ -344,11 +342,10 @@ func TestProcFSProviderFDInfoIsBestEffort(t *testing.T) {
 				}
 			}
 			want := []domain.FileOwner{{
-				PID:       pid,
-				Path:      target,
-				FD:        "3",
-				Access:    tt.want,
-				LockState: domain.FileLockStateUnknown,
+				PID:    pid,
+				Path:   target,
+				FD:     "3",
+				Access: tt.want,
 			}}
 			if !reflect.DeepEqual(files, want) {
 				t.Fatalf("files = %#v, want %#v", files, want)
@@ -405,11 +402,10 @@ func TestProcFSProviderClassifiesFDDirectoryPermission(t *testing.T) {
 		t.Fatalf("owners error = %v, want partial permission result", err)
 	}
 	want := []domain.FileOwner{{
-		PID:       otherPID,
-		Path:      target,
-		FD:        "3",
-		Access:    "read-write",
-		LockState: domain.FileLockStateUnknown,
+		PID:    otherPID,
+		Path:   target,
+		FD:     "3",
+		Access: "read-write",
 	}}
 	if !reflect.DeepEqual(owners, want) {
 		t.Fatalf("owners = %#v, want confirmed owner %#v", owners, want)
@@ -696,11 +692,10 @@ func TestProcFSProviderChangedIdentitySkipsPIDInWholeSystemScan(t *testing.T) {
 		t.Fatalf("owners error = %v, want partial process-not-found result", err)
 	}
 	want := []domain.FileOwner{{
-		PID:       otherPID,
-		Path:      target,
-		FD:        "3",
-		Access:    "read-write",
-		LockState: domain.FileLockStateUnknown,
+		PID:    otherPID,
+		Path:   target,
+		FD:     "3",
+		Access: "read-write",
 	}}
 	if !reflect.DeepEqual(owners, want) {
 		t.Fatalf("owners = %#v, want only confirmed PID %#v", owners, want)

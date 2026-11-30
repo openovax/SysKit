@@ -74,7 +74,7 @@ func TestExportSpecsCarryTheFieldsTheTablesShow(t *testing.T) {
 		"processes":   {"PID", "NAME", "USERNAME", "MEMORY_RSS", "CMDLINE"},
 		"ports":       {"PROTOCOL", "LOCAL_PORT", "STATE", "PID", "PROCESS"},
 		"connections": {"PROTOCOL", "LOCAL_PORT", "REMOTE_PORT", "STATE", "PID"},
-		"files":       {"PID", "PROCESS", "PATH", "FD", "LOCK_STATE"},
+		"files":       {"PID", "PROCESS", "PATH", "FD", "ACCESS"},
 		"handles":     {"PID", "PROCESS", "TYPE", "HANDLE_ID", "NAME"},
 	}
 	got := map[string][]string{

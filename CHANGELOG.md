@@ -12,9 +12,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A release workflow that packages macOS, Windows and Linux builds on the
   tag's own runners, opens a draft release, and publishes it after every
   platform's assets are attached.
+- The Files page offers, beside the process holding a path, ending that
+  process or — on Windows — releasing the file by closing that process's
+  handle on it. Both actions ask first, and release refuses SysKit's own
+  process and another user's.
 
 ### Changed
 
+- File scans report the handles an account may not read as a partial answer,
+  summarized per cause, instead of failing the question; a process whose
+  handle identity cannot be read is still named by its canonical path.
 - Pushing a `v*` tag now builds and publishes that release; the workflow
   can still be dispatched to retry a tag that already exists.
 - macOS releases ship a disk image per chip, `syskit-<version>-darwin-arm64.dmg`
@@ -34,6 +41,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the same files on every platform.
 - Builds use Go 1.27.4, whose `net/http` carries the fix for GO-2026-6859
   that `govulncheck` reported against 1.27.3.
+
+### Removed
+
+- The file pages no longer show a lock-state column, and `lock_state` is
+  gone from the CLI, CSV and JSON outputs: no supported platform could
+  attribute byte-range locks to a process, so the column always read
+  `unknown`.
 
 ### Fixed
 

@@ -161,7 +161,6 @@ type Strings struct {
 		Process     string
 		FD          string
 		Access      string
-		Lock        string
 		Type        string
 		ID          string
 		Path        string
@@ -196,6 +195,8 @@ type Strings struct {
 		AskQuestionHint      string
 		CouldNotAnswer       string
 		CouldNotAnswerHint   string
+		PartialNothing       string
+		PartialNothingHint   string
 	}
 
 	// Files is the page that asks a question before it collects.
@@ -209,6 +210,23 @@ type Strings struct {
 		Browse      string
 		BrowseTitle string
 		ByHandle    string
+	}
+
+	// Release closes one file handle a process holds, which frees the file
+	// without ending the process.
+	Release struct {
+		Button      string
+		Hint        string
+		Title       string
+		Message     string
+		Detail      string
+		Confirm     string
+		Succeeded   string
+		Failed      string
+		NotOwned    string
+		Unsupported string
+		Stale       string
+		Self        string
 	}
 
 	// Handles is the page that lists what a process holds.
@@ -483,7 +501,6 @@ var english = Strings{
 		Process     string
 		FD          string
 		Access      string
-		Lock        string
 		Type        string
 		ID          string
 		Path        string
@@ -512,7 +529,6 @@ var english = Strings{
 		Process:     "Process",
 		FD:          "FD",
 		Access:      "Access",
-		Lock:        "Lock",
 		Type:        "Type",
 		ID:          "ID",
 		Path:        "Path",
@@ -550,6 +566,8 @@ var english = Strings{
 		AskQuestionHint      string
 		CouldNotAnswer       string
 		CouldNotAnswerHint   string
+		PartialNothing       string
+		PartialNothingHint   string
 	}{
 		NothingMatches:       "Nothing matches",
 		NothingMatchesDetail: "No %s contain %q.",
@@ -562,6 +580,8 @@ var english = Strings{
 		AskQuestionHint:      "Enter a path or a process ID, then choose Find.",
 		CouldNotAnswer:       "Could not answer the question",
 		CouldNotAnswerHint:   "The question failed; the reason is beside the page title.",
+		PartialNothing:       "Nothing shown answers this",
+		PartialNothingHint:   "Part of the scan could not be read, so the answer may be incomplete.",
 	},
 	Files: struct {
 		ByPath      string
@@ -583,6 +603,33 @@ var english = Strings{
 		Find:        "Find",
 		Browse:      "Choose…",
 		BrowseTitle: "Choose a file or a folder",
+	},
+	Release: struct {
+		Button      string
+		Hint        string
+		Title       string
+		Message     string
+		Detail      string
+		Confirm     string
+		Succeeded   string
+		Failed      string
+		NotOwned    string
+		Unsupported string
+		Stale       string
+		Self        string
+	}{
+		Button:      "Release",
+		Hint:        "Close the process's handle to this file",
+		Title:       "Release this file?",
+		Message:     "Close the handle %s holds on %s (PID %d).",
+		Detail:      "The file is freed without ending the process. A program that keeps using the closed handle may fail or crash, so release a handle only when you know the program can go on without it.",
+		Confirm:     "Close handle",
+		Succeeded:   "Released %s from %s (PID %d).",
+		Failed:      "The file could not be released: %v",
+		NotOwned:    "The process belongs to another user; SysKit releases only your own processes.",
+		Unsupported: "This platform cannot close a file handle.",
+		Stale:       "The handle no longer names that file; refresh and try again.",
+		Self:        "SysKit does not release its own handles.",
 	},
 	Handles: struct {
 		Load    string
@@ -918,7 +965,6 @@ var zhHans = Strings{
 		Process     string
 		FD          string
 		Access      string
-		Lock        string
 		Type        string
 		ID          string
 		Path        string
@@ -947,7 +993,6 @@ var zhHans = Strings{
 		Process:     "进程",
 		FD:          "描述符",
 		Access:      "访问",
-		Lock:        "锁定",
 		Type:        "类型",
 		ID:          "编号",
 		Path:        "路径",
@@ -985,6 +1030,8 @@ var zhHans = Strings{
 		AskQuestionHint      string
 		CouldNotAnswer       string
 		CouldNotAnswerHint   string
+		PartialNothing       string
+		PartialNothingHint   string
 	}{
 		NothingMatches:       "没有匹配项",
 		NothingMatchesDetail: "没有%s包含“%s”。",
@@ -997,6 +1044,8 @@ var zhHans = Strings{
 		AskQuestionHint:      "输入路径或进程 ID，然后点击查找。",
 		CouldNotAnswer:       "无法回答该查询",
 		CouldNotAnswerHint:   "查询失败，原因见页面标题旁。",
+		PartialNothing:       "没有找到完整结果",
+		PartialNothingHint:   "部分内容无法读取，结果可能不完整。",
 	},
 	Files: struct {
 		ByPath      string
@@ -1018,6 +1067,33 @@ var zhHans = Strings{
 		Find:        "查找",
 		Browse:      "选择…",
 		BrowseTitle: "选择文件或文件夹",
+	},
+	Release: struct {
+		Button      string
+		Hint        string
+		Title       string
+		Message     string
+		Detail      string
+		Confirm     string
+		Succeeded   string
+		Failed      string
+		NotOwned    string
+		Unsupported string
+		Stale       string
+		Self        string
+	}{
+		Button:      "解除占用",
+		Hint:        "关闭该进程对这个文件的句柄",
+		Title:       "解除文件占用？",
+		Message:     "将关闭 %s 对 %s 的句柄（PID %d）。",
+		Detail:      "只关闭句柄、不结束进程。若该程序之后仍使用这个已关闭的句柄，可能报错甚至崩溃，请确认它能继续运行再解除。",
+		Confirm:     "关闭句柄",
+		Succeeded:   "已解除 %s 对 %s 的占用（PID %d）。",
+		Failed:      "未能解除占用：%v",
+		NotOwned:    "该进程属于其他用户；SysKit 只能解除你自己进程的占用。",
+		Unsupported: "当前平台不支持关闭文件句柄。",
+		Stale:       "该句柄已不再指向那个文件，请刷新后重试。",
+		Self:        "SysKit 不会关闭自己持有的句柄。",
 	},
 	Handles: struct {
 		Load    string

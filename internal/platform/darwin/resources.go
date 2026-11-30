@@ -364,11 +364,10 @@ func (p *ResourceProvider) scanProcess(ctx context.Context, pid int32, query *co
 			}
 		}
 		files = append(files, domain.FileOwner{
-			PID:       pid,
-			Path:      path,
-			FD:        fdNumber,
-			Access:    darwinAccess(info.pfi.fi_openflags),
-			LockState: domain.FileLockStateUnknown,
+			PID:    pid,
+			Path:   path,
+			FD:     fdNumber,
+			Access: darwinAccess(info.pfi.fi_openflags),
 		})
 	}
 

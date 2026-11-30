@@ -1126,8 +1126,8 @@ func (a *App) filesTableForPage(c *ui.Context, p palette) {
 	order := desktopSort(a.Model.FileSort())
 	a.filesTable.Sort = &order
 
-	// Which process holds a path is the question; the access mode and the
-	// lock state are left out of a narrow window.
+	// Which process holds a path is the question; the access mode is left out
+	// of a narrow window.
 	var columns []ui.TableColumn
 	var cells []func(row int)
 	add := func(column ui.TableColumn, cell func(row int)) {
@@ -1150,10 +1150,26 @@ func (a *App) filesTableForPage(c *ui.Context, p palette) {
 		add(ui.TableColumn{Title: s.Tables.Access, ID: "access", Width: 90}, func(row int) {
 			ui.Text(c, rows[row].Owner.Access).SingleLine()
 		})
-		add(ui.TableColumn{Title: s.Tables.Lock, ID: "lock", Width: 90}, func(row int) {
-			ui.Text(c, rows[row].Owner.LockState).SingleLine()
-		})
 	}
+	// The owner is what the page is opened to find, and the two ways to free
+	// the file: end the process, or close just the handle it holds.
+	add(ui.TableColumn{Title: s.Tables.Actions, ID: "actions", Width: 190, Fixed: true}, func(row int) {
+		owner := rows[row].Owner
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			if ui.Button(c, s.Details.Kill).FontSize(11).Radius(6).
+				Description(s.Details.KillHint).Clicked() {
+				pid := owner.PID
+				a.pending = append(a.pending, func() { a.openKillPID(pid) })
+			}
+			if a.canReleaseHandles() && owner.FD != "" {
+				if ui.Button(c, s.Release.Button).FontSize(11).Radius(6).
+					Description(s.Release.Hint).Clicked() {
+					chosen := owner
+					a.pending = append(a.pending, func() { a.pendingRelease = &chosen })
+				}
+			}
+		})
+	})
 	ui.Table(c, &a.filesTable, columns, len(rows), func(row, col int) {
 		cells[col](row)
 	}).Grow(1)
@@ -1310,7 +1326,10 @@ func (a *App) emptyForQuery(c *ui.Context, p palette) {
 		return
 	}
 	if !section.Complete {
-		a.emptyState(c, p, s.Empty.Refused, s.Empty.RefusedHint)
+		// The scan answered with what it could read: some processes' handles
+		// were refused, which is expected, and that is not the same as a
+		// question that could not be answered.
+		a.emptyState(c, p, s.Empty.PartialNothing, s.Empty.PartialNothingHint)
 		return
 	}
 	a.emptyState(c, p, s.Empty.NothingToShow, "")

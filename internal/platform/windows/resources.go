@@ -92,7 +92,13 @@ type handleGroup struct {
 
 var _ ports.FileProvider = (*ResourceProvider)(nil)
 var _ ports.HandleProvider = (*ResourceProvider)(nil)
+var _ ports.FileHandleCloser = (*ResourceProvider)(nil)
 var _ nativeAPI = (*nativeWindowsAPI)(nil)
+
+// ErrHandleChanged reports a handle that no longer names the file the caller
+// asked about: the value was reused, or the file was renamed, and closing it
+// would touch something else.
+var ErrHandleChanged = fmt.Errorf("%w: the handle no longer names that file", domain.ErrStaleFileHandle)
 
 type ResourceProvider struct {
 	native nativeAPI
@@ -190,31 +196,34 @@ func (p *ResourceProvider) FindFileOwners(ctx context.Context, path string) ([]d
 
 	groups := groupHandleEntries(entries)
 	owners := make([]domain.FileOwner, 0)
-	completedPIDs := 0
+	readablePIDs := 0
 	var scanErrors []error
 	for _, group := range groups {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		files, _, scanErr := p.scanProcess(ctx, group.pid, group.entries, &query, true, false)
+		files, _, readable, scanErr := p.scanProcess(ctx, group.pid, group.entries, &query, true, false)
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return nil, ctxErr
+		}
+		if readable {
+			readablePIDs++
 		}
 		owners = append(owners, files...)
 		if scanErr != nil {
 			scanErrors = append(scanErrors, fmt.Errorf("scan process %d: %w", group.pid, scanErr))
-		} else {
-			completedPIDs++
 		}
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	if len(scanErrors) > 0 {
-		// Per-process failures are normal: count them per cause rather
-		// than printing one line each.
-		partial := !(completedPIDs == 0 && len(owners) == 0)
-		return owners, common.SummarizeScanErrors("file scan", scanErrors, partial)
+		// A handle this account may not duplicate is expected and says nothing
+		// about the queried file, so a scan that read at least one process
+		// answered with what it can see: it is partial, not refused. A scan
+		// that could open no process read nothing, and is the permission error
+		// it looks like.
+		return owners, common.SummarizeScanErrors("file scan", scanErrors, readablePIDs > 0)
 	}
 	return owners, nil
 }
@@ -230,11 +239,17 @@ func (p *ResourceProvider) FindProcessFiles(ctx context.Context, pid int32) ([]d
 	if err != nil {
 		return nil, err
 	}
-	files, _, err := p.scanProcess(ctx, pid, filterHandleEntries(entries, pid), nil, true, false)
+	files, _, readable, err := p.scanProcess(ctx, pid, filterHandleEntries(entries, pid), nil, true, false)
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return nil, ctxErr
 	}
-	return files, err
+	if err != nil {
+		// Some handles of a process cannot be duplicated, which every account
+		// meets. That is partial when the process itself was read and its rows
+		// kept, and the permission error it is when nothing could be returned.
+		return files, common.SummarizeScanErrors("file scan", []error{err}, readable && len(files) > 0)
+	}
+	return files, nil
 }
 
 func (p *ResourceProvider) ListProcessHandles(ctx context.Context, pid int32) ([]domain.Handle, error) {
@@ -248,11 +263,106 @@ func (p *ResourceProvider) ListProcessHandles(ctx context.Context, pid int32) ([
 	if err != nil {
 		return nil, err
 	}
-	_, handles, err := p.scanProcess(ctx, pid, filterHandleEntries(entries, pid), nil, false, true)
+	_, handles, readable, err := p.scanProcess(ctx, pid, filterHandleEntries(entries, pid), nil, false, true)
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return nil, ctxErr
 	}
-	return handles, err
+	if err != nil {
+		// The same rule as the file questions: a handle this account may not
+		// duplicate is expected, and partial once rows were returned.
+		return handles, common.SummarizeScanErrors("handle scan", []error{err}, readable && len(handles) > 0)
+	}
+	return handles, nil
+}
+
+// CloseFileHandle closes one file handle in a process, which releases the
+// file without ending the process that holds it. The handle is checked
+// first: it must still name the path the caller saw, because a handle value
+// is reused once the original closes, and closing another object's handle is
+// worse than not closing this one. The check reads the path back from the
+// handle itself, not the name the row was drawn from. A PID reused, or a file
+// renamed away and replaced at that path between the row and the click, is
+// the window that remains; the check narrows it to microseconds.
+//
+// The source handle is closed by DuplicateHandle's DUPLICATE_CLOSE_SOURCE:
+// the copy in this process is made and the source is closed in one call,
+// which is how a handle that belongs to another process is closed.
+func (p *ResourceProvider) CloseFileHandle(ctx context.Context, pid int32, handle uint64, path string) error {
+	if pid <= 0 {
+		return fmt.Errorf("invalid process ID %d", pid)
+	}
+	if handle == 0 {
+		return errors.New("handle must not be zero")
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	process, err := p.openProcessHandle(ctx, pid)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = p.native.closeHandle(process) }()
+
+	var probe windows.Handle
+	err = p.native.duplicateHandle(process, windows.Handle(handle), windows.CurrentProcess(), &probe, 0, false, windows.DUPLICATE_SAME_ACCESS)
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		if probe != 0 {
+			_ = p.native.closeHandle(probe)
+		}
+		return ctxErr
+	}
+	if err != nil {
+		if probe != 0 {
+			_ = p.native.closeHandle(probe)
+		}
+		return fmt.Errorf("read handle %d of process %d: %w", handle, pid, classifyNativeError(err))
+	}
+	if probe == 0 {
+		return fmt.Errorf("read handle %d of process %d: no handle returned", handle, pid)
+	}
+	objectType, currentPath, _, _, inspectErr := p.inspectDuplicatedHandle(ctx, probe, false)
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return ctxErr
+	}
+	if inspectErr != nil {
+		return fmt.Errorf("read handle %d of process %d: %w", handle, pid, classifyNativeError(inspectErr))
+	}
+	if objectType != "file" || currentPath == "" {
+		return fmt.Errorf("%w: handle %d of process %d is a %s", ErrHandleChanged, handle, pid, objectType)
+	}
+	if !strings.EqualFold(currentPath, path) {
+		return fmt.Errorf("%w: handle %d of process %d points at %s", ErrHandleChanged, handle, pid, currentPath)
+	}
+
+	// Checked before the close: once the source is closed the release is done,
+	// and a cancel that lands after it must not be reported as a failure.
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	var closing windows.Handle
+	err = p.native.duplicateHandle(process, windows.Handle(handle), windows.CurrentProcess(), &closing, 0, false,
+		windows.DUPLICATE_CLOSE_SOURCE|windows.DUPLICATE_SAME_ACCESS)
+	if err != nil {
+		if closing != 0 {
+			_ = p.native.closeHandle(closing)
+		}
+		// DUPLICATE_CLOSE_SOURCE closes the source even when the call reports
+		// an error. Ask again: a duplicate that now reads as an invalid handle
+		// says the source is gone, and the release did happen.
+		var check windows.Handle
+		checkErr := p.native.duplicateHandle(process, windows.Handle(handle), windows.CurrentProcess(), &check, 0, false, windows.DUPLICATE_SAME_ACCESS)
+		if check == 0 && errors.Is(checkErr, windows.ERROR_INVALID_HANDLE) {
+			return nil
+		}
+		if check != 0 {
+			_ = p.native.closeHandle(check)
+		}
+		return fmt.Errorf("close handle %d of process %d: %w", handle, pid, classifyNativeError(err))
+	}
+	if closing != 0 {
+		_ = p.native.closeHandle(closing)
+	}
+	return nil
 }
 
 func (p *ResourceProvider) prepareFileQuery(ctx context.Context, path string) (windowsFileQuery, error) {
@@ -324,11 +434,21 @@ func (p *ResourceProvider) prepareFileQuery(ctx context.Context, path string) (w
 	return query, nil
 }
 
-func (q windowsFileQuery) matches(candidatePath string, identity fileIdentity) bool {
-	if q.identity != nil {
-		return *q.identity == identity
+// handleNamesQuery reports whether a handle names the file the query asks
+// about. When both identities were read, the file object decides: a path can
+// be reused by a replacement file, and the identity is what tells them apart.
+// A handle whose identity could not be read - a directory opened with no data
+// access, as a process's current directory is - still names its file by the
+// canonical path the scan could read, which is the best answer available and
+// better than leaving the holder invisible.
+func handleNamesQuery(query *windowsFileQuery, path string, identity fileIdentity, hasIdentity bool) bool {
+	if query == nil {
+		return true
 	}
-	return candidatePath != "" && strings.EqualFold(q.path, candidatePath)
+	if hasIdentity && query.identity != nil {
+		return *query.identity == identity
+	}
+	return query.path != "" && strings.EqualFold(query.path, path)
 }
 
 func (p *ResourceProvider) queryHandles(ctx context.Context) ([]systemExtendedHandleEntry, error) {
@@ -628,72 +748,76 @@ func groupHandleEntries(entries []systemExtendedHandleEntry) []handleGroup {
 	return groups
 }
 
-func (p *ResourceProvider) scanProcess(ctx context.Context, pid int32, entries []systemExtendedHandleEntry, query *windowsFileQuery, wantFiles, wantHandles bool) ([]domain.FileOwner, []domain.Handle, error) {
+// scanProcess reads one process's entries. It reports whether the process
+// itself could be read, separately from whether every handle could: a handle
+// this account may not duplicate is expected and says nothing about the
+// process, while a process that cannot be opened was not read at all.
+func (p *ResourceProvider) scanProcess(ctx context.Context, pid int32, entries []systemExtendedHandleEntry, query *windowsFileQuery, wantFiles, wantHandles bool) ([]domain.FileOwner, []domain.Handle, bool, error) {
 	if err := ctx.Err(); err != nil {
-		return nil, nil, err
+		return nil, nil, false, err
 	}
 	process, err := p.openProcessHandle(ctx, pid)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, false, err
 	}
 	start, err := p.processCreationTime(ctx, process)
 	if err != nil {
 		closeErr := p.native.closeHandle(process)
 		if ctxErr := ctx.Err(); ctxErr != nil {
-			return nil, nil, ctxErr
+			return nil, nil, false, ctxErr
 		}
-		return nil, nil, errors.Join(mapProcessError(pid, "read start identity", err), closeErr)
+		return nil, nil, false, errors.Join(mapProcessError(pid, "read start identity", err), closeErr)
 	}
 
 	files, handles, scanErrors, scanErr := p.scanEntries(ctx, pid, process, entries, query, wantFiles, wantHandles)
 	closeErr := p.native.closeHandle(process)
 	if ctxErr := ctx.Err(); ctxErr != nil {
-		return nil, nil, ctxErr
+		return nil, nil, true, ctxErr
 	}
 	if scanErr != nil {
-		return nil, nil, scanErr
+		return nil, nil, true, scanErr
 	}
 	if closeErr != nil {
-		return nil, nil, fmt.Errorf("close process %d before identity recheck: %w", pid, closeErr)
+		return nil, nil, true, fmt.Errorf("close process %d before identity recheck: %w", pid, closeErr)
 	}
 
 	endProcess, err := p.openProcessHandle(ctx, pid)
 	if err != nil {
 		if isProcessNotFoundError(err) && retainedRequestedRows(files, handles, wantFiles, wantHandles) {
-			return files, handles, errors.Join(domain.ErrPartialResult, err, errors.Join(scanErrors...))
+			return files, handles, true, errors.Join(domain.ErrPartialResult, err, errors.Join(scanErrors...))
 		}
-		return nil, nil, errors.Join(err, errors.Join(scanErrors...))
+		return nil, nil, true, errors.Join(err, errors.Join(scanErrors...))
 	}
 	end, err := p.processCreationTime(ctx, endProcess)
 	if err != nil {
 		closeErr := p.native.closeHandle(endProcess)
 		if ctxErr := ctx.Err(); ctxErr != nil {
-			return nil, nil, ctxErr
+			return nil, nil, true, ctxErr
 		}
 		mappedErr := mapProcessError(pid, "read end identity", err)
 		if isProcessNotFoundError(err) && retainedRequestedRows(files, handles, wantFiles, wantHandles) {
-			return files, handles, errors.Join(domain.ErrPartialResult, mappedErr, closeErr, errors.Join(scanErrors...))
+			return files, handles, true, errors.Join(domain.ErrPartialResult, mappedErr, closeErr, errors.Join(scanErrors...))
 		}
-		return nil, nil, errors.Join(mappedErr, closeErr, errors.Join(scanErrors...))
+		return nil, nil, true, errors.Join(mappedErr, closeErr, errors.Join(scanErrors...))
 	}
 	closeErr = p.native.closeHandle(endProcess)
 	if ctxErr := ctx.Err(); ctxErr != nil {
-		return nil, nil, ctxErr
+		return nil, nil, true, ctxErr
 	}
 	if closeErr != nil {
-		return nil, nil, fmt.Errorf("close process %d after identity recheck: %w", pid, closeErr)
+		return nil, nil, true, fmt.Errorf("close process %d after identity recheck: %w", pid, closeErr)
 	}
 	if start != end {
-		return nil, nil, fmt.Errorf("%w: PID %d creation time changed from %#x to %#x", domain.ErrProcessNotFound, pid, start, end)
+		return nil, nil, true, fmt.Errorf("%w: PID %d creation time changed from %#x to %#x", domain.ErrProcessNotFound, pid, start, end)
 	}
 	if len(scanErrors) > 0 {
 		joined := errors.Join(scanErrors...)
 		if retainedRequestedRows(files, handles, wantFiles, wantHandles) {
-			return files, handles, errors.Join(domain.ErrPartialResult, joined)
+			return files, handles, true, errors.Join(domain.ErrPartialResult, joined)
 		}
-		return files, handles, joined
+		return files, handles, true, joined
 	}
-	return files, handles, nil
+	return files, handles, true, nil
 }
 
 func (p *ResourceProvider) openProcessHandle(ctx context.Context, pid int32) (windows.Handle, error) {
@@ -779,13 +903,12 @@ func (p *ResourceProvider) scanEntries(ctx context.Context, pid int32, process w
 		if inspectErr != nil {
 			scanErrors = append(scanErrors, fmt.Errorf("inspect handle %s: %w", handleID, classifyNativeError(inspectErr)))
 		}
-		if wantFiles && objectType == "file" && path != "" && (query == nil || query.matches(path, identity) && (!needIdentity || hasIdentity)) {
+		if wantFiles && objectType == "file" && path != "" && handleNamesQuery(query, path, identity, hasIdentity) {
 			files = append(files, domain.FileOwner{
-				PID:       pid,
-				Path:      path,
-				FD:        handleID,
-				Access:    windowsAccess(entry.GrantedAccess),
-				LockState: domain.FileLockStateUnknown,
+				PID:    pid,
+				Path:   path,
+				FD:     handleID,
+				Access: windowsAccess(entry.GrantedAccess),
 			})
 		}
 	}

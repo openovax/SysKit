@@ -43,6 +43,16 @@ type fakeSystem struct {
 	terminatedPID  int32
 	terminateErr   error
 	signalled      []domain.TerminationKind
+
+	released   []releaseCall
+	releaseErr error
+}
+
+// releaseCall is one CloseFileHandle the fake recorded.
+type releaseCall struct {
+	pid    int32
+	handle uint64
+	path   string
 }
 
 func (s *fakeSystem) ListProcesses(context.Context) ([]domain.Process, error) {
@@ -113,6 +123,15 @@ func (s *fakeSystem) FindFileOwners(_ context.Context, path string) ([]domain.Fi
 	s.fileCalls++
 	s.lastFilePath = path
 	return append([]domain.FileOwner(nil), s.files...), nil
+}
+
+// CloseFileHandle makes the fake a platform the Files page offers a release
+// on, and records what a confirmation asked it to close.
+func (s *fakeSystem) CloseFileHandle(_ context.Context, pid int32, handle uint64, path string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.released = append(s.released, releaseCall{pid: pid, handle: handle, path: path})
+	return s.releaseErr
 }
 
 func (s *fakeSystem) FindProcessFiles(_ context.Context, pid int32) ([]domain.FileOwner, error) {
@@ -190,7 +209,7 @@ func testSystem() *fakeSystem {
 			{Protocol: "tcp", LocalAddr: "127.0.0.1", LocalPort: 5432, State: "LISTEN", PID: 20, Process: "postgres"},
 		},
 		files: []domain.FileOwner{
-			{PID: 20, Process: "postgres", Path: "/var/lib/postgres/data", FD: "12", Access: "read-write", LockState: domain.FileLockStateUnknown},
+			{PID: 20, Process: "postgres", Path: "/var/lib/postgres/data", FD: "12", Access: "read-write"},
 		},
 		handles: []domain.Handle{
 			{PID: 10, Process: "node", Type: "file", HandleID: "7", Name: "/tmp/log"},
@@ -234,6 +253,7 @@ func newHarness(t *testing.T, configure func(*harness)) *harness {
 	// tests speak about this user's processes whatever account runs them.
 	container := app.NewContainerWithSystem(system)
 	container.Terminator.SetCurrentUserForTest("dev")
+	container.Files.SetCurrentUserForTest("dev")
 	h.app.Controller = desktop.NewController(container, func(event desktop.Event) {
 		h.mu.Lock()
 		h.app.Model.Apply(event)

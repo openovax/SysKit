@@ -46,8 +46,8 @@ func connectionsResult() domain.Result[[]domain.Connection] {
 
 func filesResult() domain.Result[[]domain.FileOwner] {
 	return domain.Result[[]domain.FileOwner]{Complete: true, CollectedAt: time.Unix(1_700_000_000, 0), Data: []domain.FileOwner{
-		{PID: 20, Process: "postgres", Path: "/var/log/system.log", FD: "8", Access: "read", LockState: domain.FileLockStateUnknown},
-		{PID: 50, Process: "mds_stores", Path: "/var/log/system.log", FD: "17", Access: "read", LockState: domain.FileLockStateUnknown},
+		{PID: 20, Process: "postgres", Path: "/var/log/system.log", FD: "8", Access: "read"},
+		{PID: 50, Process: "mds_stores", Path: "/var/log/system.log", FD: "17", Access: "read"},
 	}}
 }
 

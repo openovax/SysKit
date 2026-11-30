@@ -18,6 +18,7 @@ import (
 
 	"github.com/openovax/syskit/internal/config"
 	"github.com/openovax/syskit/internal/desktop"
+	"github.com/openovax/syskit/internal/domain"
 	"github.com/openovax/syskit/internal/i18n"
 )
 
@@ -132,6 +133,8 @@ type App struct {
 	// whether the polite request has already failed.
 	pendingKill *desktop.ProcessRow
 	killForce   bool
+	// pendingRelease is the file handle a release confirmation is open for.
+	pendingRelease *domain.FileOwner
 	// openCard is the key of the detail card that is open, if any: one at
 	// a time, so that a second click replaces what the first opened.
 	openCard string
@@ -582,6 +585,7 @@ func (a *App) View(c *ui.Context) {
 	// put them at the end of the page, which is why they appeared below.
 	a.killModal(c, p)
 	a.groupKillModal(c, p)
+	a.releaseModal(c, p)
 	a.updateModal(c, p)
 
 	if a.toast != "" {

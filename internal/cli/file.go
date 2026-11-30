@@ -97,12 +97,12 @@ func parseResourcePID(value string) (int32, error) {
 
 func renderFileList(w io.Writer, files []domain.FileOwner) error {
 	writer := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
-	if _, err := fmt.Fprintln(writer, "PID\tPROCESS\tPATH\tFD\tACCESS\tLOCK_STATE"); err != nil {
+	if _, err := fmt.Fprintln(writer, "PID\tPROCESS\tPATH\tFD\tACCESS"); err != nil {
 		return err
 	}
 	for _, file := range files {
-		if _, err := fmt.Fprintf(writer, "%d\t%s\t%s\t%s\t%s\t%s\n",
-			file.PID, file.Process, file.Path, file.FD, file.Access, file.LockState); err != nil {
+		if _, err := fmt.Fprintf(writer, "%d\t%s\t%s\t%s\t%s\n",
+			file.PID, file.Process, file.Path, file.FD, file.Access); err != nil {
 			return err
 		}
 	}

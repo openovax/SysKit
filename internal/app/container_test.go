@@ -72,7 +72,7 @@ func TestNewContainerWithSystemWiresDeterministicServices(t *testing.T) {
 	system := &fakeContainerSystem{
 		processes: []domain.Process{{PID: 10, Name: "server"}},
 		ports:     []domain.Port{{Protocol: "tcp", LocalAddr: "127.0.0.1", LocalPort: 8080, PID: 10}},
-		files:     []domain.FileOwner{{PID: 10, Path: "/tmp/server.log", FD: "3", LockState: domain.FileLockStateLocked}},
+		files:     []domain.FileOwner{{PID: 10, Path: "/tmp/server.log", FD: "3"}},
 		handles:   []domain.Handle{{PID: 10, Type: "File", HandleID: "4", Name: "server.log"}},
 	}
 	container := NewContainerWithSystem(system)
@@ -108,7 +108,7 @@ func TestNewContainerWithSystemWiresDeterministicServices(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !owners.Complete || len(owners.Data) != 1 || owners.Data[0].Process != "server" || owners.Data[0].LockState != domain.FileLockStateUnknown {
+	if !owners.Complete || len(owners.Data) != 1 || owners.Data[0].Process != "server" {
 		t.Fatalf("owners = %#v", owners)
 	}
 

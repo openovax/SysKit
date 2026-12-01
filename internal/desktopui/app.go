@@ -139,6 +139,36 @@ type App struct {
 	// a time, so that a second click replaces what the first opened.
 	openCard string
 
+	// hosts is the page's state: the document read from disk, the rows the
+	// person is editing, and the two views it offers over them.
+	hostsFile     domain.HostsFile
+	hostsDrafts   []hostsRow
+	hostsLoaded   bool
+	hostsState    desktop.LoadState
+	hostsErr      string
+	hostsAt       time.Time
+	hostsView     int
+	hostsViewSeen int
+	hostsRaw      string
+	// hostsTouched is set by the page's own change events, and cleared by a
+	// load: it is the page's answer to "would a save write anything new".
+	hostsTouched bool
+	// hostsRawEdited is set while the raw text is typed in, so that a switch
+	// back to rows parses that text, and a plain switch does not.
+	hostsRawEdited bool
+	// hostsDiskRaw is the file as it was read, without its BOM: what the
+	// page shows is compared against it, so an edit that survives a view
+	// switch is still an edit.
+	hostsDiskRaw string
+	// hostsTried records that the first load was asked for, so a failed read
+	// is not retried on every frame.
+	hostsTried  bool
+	hostsBusy   bool
+	hostsNotice string
+	// pendingHostsDiscard is an ask, open, to reload over unsaved rows.
+	pendingHostsDiscard bool
+	hostsTable          ui.ListState
+
 	// portTreeCache holds the port tree between frames, so that a pointer
 	// moving across the window does not rebuild it.
 	portTreeCache portTreeCache
@@ -156,11 +186,6 @@ type App struct {
 	// refreshOnce starts the live-refresh loop once, however often a
 	// window is built: a reopened window would otherwise add a loop.
 	refreshOnce sync.Once
-
-	// notice is a transient message under the header, from an action that
-	// has no other place to report itself.
-	notice    string
-	noticeErr bool
 }
 
 // New returns an app over a model and its controller, with the settings
@@ -393,12 +418,11 @@ func (a *App) collect() {
 // collecting reports whether the page's own collection is in flight.
 //
 // A refresh over rows already shown keeps the section ready and marks it
-// refreshing instead of loading, so the state alone says "not collecting"
-// while the scan still runs. Reading only the state made every tick start a
-// new scan and cancel the one in flight; on a platform whose scan outlasts
-// the period (Windows reads a process in several calls) that is the scan
-// that never finished, and the table froze on its first collection. Both
-// marks mean in flight.
+// refreshing instead of loading, so the state alone cannot say whether a
+// collection runs. Both marks mean in flight: reading only the state would
+// let the ticker start a second scan and cancel the one still running,
+// which on a platform whose scan outlasts the period (Windows reads a
+// process in several calls) is a scan that never finishes.
 func (a *App) collecting() bool {
 	const loading = desktop.StateLoading
 	switch a.Model.Tab() {
@@ -440,6 +464,10 @@ func (a *App) canRefresh() bool {
 			return query.PID != ""
 		}
 		return query.Path != ""
+	case desktop.TabHosts:
+		// The hosts page reads on demand and saves by hand: a clock that
+		// re-read the file would fight the rows being edited.
+		return false
 	case desktop.TabSettings:
 		return false
 	default:
@@ -476,6 +504,8 @@ func (a *App) Refresh() {
 			return
 		}
 		a.refreshFiles()
+	case desktop.TabHosts:
+		a.requestHostsReload()
 	}
 }
 
@@ -581,11 +611,12 @@ func (a *App) View(c *ui.Context) {
 	a.windowActive = c.WindowActive()
 
 	// Dialogs use MyGo's own modal layer: it dims the page, draws above
-	// everything and owns the keyboard. Building them as ordinary columns
-	// put them at the end of the page, which is why they appeared below.
+	// everything and owns the keyboard. An ordinary column would take its
+	// place in the page's flow, below the content it is asking about.
 	a.killModal(c, p)
 	a.groupKillModal(c, p)
 	a.releaseModal(c, p)
+	a.hostsDiscardModal(c, p)
 	a.updateModal(c, p)
 
 	if a.toast != "" {
@@ -619,11 +650,10 @@ func (a *App) syncFromModel() {
 	// the owners question, so following it reset the switch to the first
 	// question on every frame. A launch sets the switch directly; a click
 	// sets it through the widget; nothing else may move it.
-	// The fields keep what the person typed. Their values reach the model
-	// through syncToModel after every frame, so a model value that is empty
-	// means "not asked yet", not "erase the field": copying it back cleared
-	// a path or PID the moment it was typed, because the model is only told
-	// once a question is asked.
+	// The fields hold what the person typed; only the question's own
+	// button tells the model. A model value that is empty therefore means
+	// "not asked yet", not "erase the field", and typing never writes a
+	// half-finished path or PID into the question.
 	if query.Path != "" {
 		a.filePath = query.Path
 	}
@@ -672,15 +702,19 @@ func (a *App) syncToModel() {
 	}
 	// The merged page holds two questions about files and one about
 	// handles. Only the first two live in the file query; the third is the
-	// handle PID, which has its own field. Mapping the handle question onto
-	// the file query would overwrite it with a file question.
+	// handle PID, which has its own field. The switch follows into the
+	// query so that a periodic refresh re-asks the question the page is
+	// on, but the typed fields do not: a question is asked by its button,
+	// and a page that collected each half-typed path would be the whole-
+	// machine scan this page exists to avoid doing unasked.
 	if a.fileMode != fileModeHandle {
 		mode := desktop.FileQueryOwners
 		if a.fileMode == fileModeProcess {
 			mode = desktop.FileQueryProcess
 		}
-		if query := a.Model.FileQuery(); query.Mode != mode || query.Path != a.filePath || query.PID != a.filePID {
-			a.Model.SetFileQuery(desktop.FileQuery{Mode: mode, Path: a.filePath, PID: a.filePID})
+		if query := a.Model.FileQuery(); query.Mode != mode {
+			query.Mode = mode
+			a.Model.SetFileQuery(query)
 		}
 	}
 	if a.handlePID != a.Model.HandlePID() {
@@ -712,7 +746,7 @@ func (a *App) sidebar(c *ui.Context, p palette) {
 		ui.Sidebar(c, &a.tabID, func() {
 			for _, tab := range []desktop.Tab{
 				desktop.TabOverview, desktop.TabProcesses, desktop.TabPorts,
-				desktop.TabNetwork, desktop.TabFiles,
+				desktop.TabNetwork, desktop.TabFiles, desktop.TabHosts,
 				desktop.TabSettings,
 			} {
 				a.sidebarItem(c, p, tab)
@@ -833,6 +867,8 @@ func (a *App) pageTitle(tab desktop.Tab) string {
 		return s.Pages.Network
 	case desktop.TabFiles:
 		return s.Pages.Files
+	case desktop.TabHosts:
+		return s.Pages.Hosts
 	case desktop.TabSettings:
 		return s.Pages.Settings
 	default:
@@ -871,46 +907,65 @@ func (a *App) statusPill(c *ui.Context, p palette) {
 		return
 	}
 	state, err, at, complete, warnings := a.pageStatus()
-	// Live data announces itself: a number that changes on its own has to be
-	// known to be live, or a still figure cannot be told from a stopped one.
-	if on, interval := a.Model.AutoRefresh(); on && a.canRefresh() {
-		pill(c, fmt.Sprintf("%s · %s", s.Chrome.Live, shortInterval(interval)),
-			p.accent(), tint(p.accent()))
+	live, interval := false, ""
+	if on, every := a.Model.AutoRefresh(); on && a.canRefresh() {
+		live, interval = true, shortInterval(every)
 	}
+	stateText, stateColor := "", p.muted()
+	detail, detailSize := "", float32(12)
 	switch state {
 	case desktop.StateLoading:
-		ui.Spinner(c).Size(13, 13)
-		pill(c, s.Status.Loading, p.muted(), tint(p.muted()))
+		stateText = s.Status.Loading
 	case desktop.StateFailed:
-		pill(c, s.Status.Failed, p.danger(), tint(p.danger()))
-		if err != "" {
-			caption(c, p, shorten(err, maxStatusReason))
-		}
+		stateText, stateColor = s.Status.Failed, p.danger()
+		detail, detailSize = shorten(err, maxStatusReason), 11
 	case desktop.StateCancelled:
-		pill(c, s.Status.Cancelled, p.muted(), tint(p.muted()))
+		stateText = s.Status.Cancelled
 	case desktop.StateReady:
 		if !complete {
-			pill(c, s.Status.Partial, p.warning(), tint(p.warning()))
+			stateText, stateColor = s.Status.Partial, p.warning()
 		}
 		// CollectedAt is UTC, which scripts want and a clock in a window
 		// does not: a person reading "08:34" at half past four in the
 		// afternoon will not trust the rest of the page.
-		metaText := fmt.Sprintf("%d %s · %s", a.pageCount(), s.Status.Rows, localClock(at))
-		if text := explainWarnings(warnings); text != "" {
+		detail = fmt.Sprintf("%d %s · %s", a.pageCount(), s.Status.Rows, localClock(at))
+	default:
+		stateText = s.Status.NotLoaded
+	}
+	warningText := explainWarnings(warnings)
+	if warningText == "" && strings.HasPrefix(a.openCard, "warnings:") {
+		a.openCard = ""
+	}
+
+	// The row keeps its slots in every state — the live pill, the spinner,
+	// the state's pill and the detail line — and a state shows through
+	// their words and colours alone. Assistive technology reads elements
+	// by the place they hold, so a line that comes and goes is one a
+	// reader may still name after it left.
+	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+		pill(c, fmt.Sprintf("%s · %s", s.Chrome.Live, interval),
+			p.accent(), tint(p.accent())).Hidden(!live)
+		ui.Spinner(c).Size(13, 13).Hidden(state != desktop.StateLoading)
+		pill(c, stateText, stateColor, tint(stateColor)).Hidden(stateText == "")
+		// The detail line is a press only when it opens the warnings:
+		// otherwise it reads as the text it is, and nothing takes the
+		// focus for it.
+		meta := ui.ButtonBase(c).Shrink(0).Hidden(detail == "")
+		if warningText != "" {
+			meta.Cursor(ui.CursorPointer)
+		} else {
+			meta.Role(ui.RoleText).IgnoreInput(true)
+		}
+		meta.Children(func() {
+			ui.Text(c, detail).FontSize(detailSize).TextColor(p.muted())
+		})
+		if warningText != "" {
 			// Warnings name what could not be read and are worth copying
 			// into a report; the card keeps its text selectable.
-			meta := ui.ButtonBase(c).Shrink(0).Cursor(ui.CursorPointer)
-			meta.Children(func() {
-				ui.Text(c, metaText).FontSize(12).TextColor(p.muted())
-			})
 			hoverLook(meta, p)
-			a.detailCard(c, p, meta, "warnings:"+text, s.Status.Partial, text)
-		} else {
-			ui.Text(c, metaText).FontSize(12).TextColor(p.muted())
+			a.detailCard(c, p, meta, "warnings:"+warningText, s.Status.Partial, warningText)
 		}
-	default:
-		pill(c, s.Status.NotLoaded, p.muted(), tint(p.muted()))
-	}
+	})
 }
 
 // headingActions are the page's own buttons, which differ by page.
@@ -926,7 +981,9 @@ func (a *App) headingActions(c *ui.Context, p palette) {
 		return
 	}
 	// A narrow window keeps the refresh button: exporting is a second
-	// action on the whole page, and the room is the table's.
+	// action on the whole page, and the room is the table's. The hosts page
+	// holds a document rather than rows, so it has no export: its saving is
+	// the page's own button.
 	if !a.narrow() {
 		if a.Model.Tab() == desktop.TabProcesses {
 			chosen := 0
@@ -937,8 +994,10 @@ func (a *App) headingActions(c *ui.Context, p palette) {
 				a.viewAsTree = chosen == 0
 			})
 		}
-		if ui.Button(c, s.Chrome.ExportCSV).FontSize(12).Radius(metrics.ControlRadius).Clicked() {
-			a.pending = append(a.pending, func() { a.exportCurrentNow() })
+		if a.Model.Tab() != desktop.TabHosts {
+			if ui.Button(c, s.Chrome.ExportCSV).FontSize(12).Radius(metrics.ControlRadius).Clicked() {
+				a.pending = append(a.pending, func() { a.exportCurrentNow() })
+			}
 		}
 	}
 	iconButton(c, p, iconRefresh, s.Chrome.Refresh, s.Chrome.Refresh, func() {
@@ -970,6 +1029,8 @@ func (a *App) body(c *ui.Context, p palette) {
 		a.networkPage(c, p)
 	case desktop.TabFiles:
 		a.filesPage(c, p)
+	case desktop.TabHosts:
+		a.hostsPage(c, p)
 	case desktop.TabSettings:
 		a.settingsPage(c, p)
 	}

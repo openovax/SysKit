@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/ui"
+
 	"github.com/openovax/syskit/internal/desktop"
 	"github.com/openovax/syskit/internal/domain"
 )
@@ -43,10 +45,9 @@ func TestStatusLineStaysShortAndKeepsTheReasonInItsTooltip(t *testing.T) {
 
 // A refresh of a page that already shows rows must not move the header.
 //
-// The ports page collects ports and process names as two answers, and the
-// one that lands first used to draw its progress mark before the live pill,
-// pushing the pill and the count sideways until the other answer landed and
-// the mark went away: the header jumped right and back on every refresh.
+// The ports page collects ports and process names as two answers, and each
+// answer that lands redraws the header: the count keeps its place while the
+// second one is still in flight.
 func TestARefreshDoesNotMoveTheHeader(t *testing.T) {
 	h := newHarness(t, nil)
 	h.app.Model.SetTab(desktop.TabPorts)
@@ -75,6 +76,42 @@ func TestARefreshDoesNotMoveTheHeader(t *testing.T) {
 	}
 	if after.X != before.X {
 		t.Errorf("the header moved while refreshing: count x %.1f -> %.1f", before.X, after.X)
+	}
+}
+
+// The header's detail line keeps its slot: the count opens the warnings
+// when they exist, and reads as the text it is when they do not — the same
+// element in the same place, so assistive technology never drops the line
+// and finds a button where the count was.
+func TestTheHeaderDetailLineKeepsItsSlot(t *testing.T) {
+	h := newHarness(t, nil)
+	h.app.Model.SetTab(desktop.TabProcesses)
+	at := time.Date(2026, time.November, 29, 16, 27, 26, 0, time.UTC)
+	meta := fmt.Sprintf("%d %s · %s", 1, h.app.strings.Status.Rows, localClock(at))
+	loaded := func(gen uint64, warnings []string) desktop.ProcessesLoadedEvent {
+		return desktop.ProcessesLoadedEvent{Gen: gen, Result: domain.Result[[]domain.Process]{
+			Data:        []domain.Process{{PID: 1, Name: "launchd"}},
+			Complete:    true,
+			CollectedAt: at,
+			Warnings:    warnings,
+		}}
+	}
+
+	h.app.Model.Apply(loaded(1, nil))
+	h.tester.Frame()
+	line, ok := h.tester.AccessByRole(ui.RoleText, meta)
+	if !ok {
+		t.Fatalf("the count does not read as a text: %v", h.texts())
+	}
+
+	h.app.Model.Apply(loaded(2, []string{"partial result: process scan: 2× invalid argument"}))
+	h.tester.Frame()
+	opener, ok := h.tester.AccessByRole(ui.RoleButton, meta)
+	if !ok {
+		t.Fatalf("the count does not open the warnings: %v", h.texts())
+	}
+	if opener.Bounds.X != line.Bounds.X || opener.Bounds.Y != line.Bounds.Y {
+		t.Errorf("the line moved when it became a button: %+v -> %+v", line.Bounds, opener.Bounds)
 	}
 }
 

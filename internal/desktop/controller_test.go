@@ -328,8 +328,8 @@ func TestAPortsRefreshReadsTheProcessesOnceAndCarriesThem(t *testing.T) {
 		t.Fatal("the loaded event is not a PortsLoadedEvent")
 	}
 	// The tree names and groups the owners, so the process summary travels
-	// with the ports: the page used to start a second collection for it,
-	// which read the same list again.
+	// with the ports: a second collection for the same list would read the
+	// machine twice.
 	if loaded.Processes == nil {
 		t.Fatal("the ports answer carries no process list for the tree")
 	}
@@ -617,5 +617,55 @@ func TestCancelledParentPublishesNothing(t *testing.T) {
 	time.Sleep(100 * time.Millisecond)
 	for _, event := range recorder.all() {
 		t.Errorf("event %T published for a cancelled caller", event)
+	}
+}
+
+// A ports read supersedes the processes collection it carries, and a
+// superseded worker publishes nothing. When the ports read itself fails,
+// nothing else would ever end that collection: the processes section kept
+// saying it was refreshing, and the page's clock skipped every tick,
+// waiting for an answer that would never come.
+func TestAPortsReadReleasesTheProcessesItReplaced(t *testing.T) {
+	controller, system, recorder := newTestController(t)
+
+	model := NewModel()
+	model.Apply(ProcessesLoadedEvent{Gen: 1, Result: domain.Result[[]domain.Process]{
+		Data: testProcesses(), Complete: true, CollectedAt: time.Now(),
+	}})
+
+	// A processes read that will not finish on its own.
+	gate := make(chan struct{})
+	defer close(gate)
+	system.setGate(gate)
+	system.mu.Lock()
+	system.portErr = errors.New("ports unavailable")
+	system.mu.Unlock()
+
+	from := recorder.mark()
+	controller.Refresh(context.Background(), KindProcesses)
+	started := recorder.waitFor(t, from, "the processes read to start", func(e Event) bool {
+		s, ok := e.(StartedEvent)
+		return ok && s.What == KindProcesses
+	})
+	model.Apply(started)
+	if !model.Processes().Refreshing {
+		t.Fatal("a refresh of a loaded section does not read as in flight")
+	}
+
+	from = recorder.mark()
+	controller.Refresh(context.Background(), KindPorts)
+	recorder.waitFor(t, from, "the ports read to fail", func(e Event) bool {
+		f, ok := e.(FailedEvent)
+		return ok && f.What == KindPorts
+	})
+	for _, event := range recorder.all() {
+		model.Apply(event)
+	}
+
+	if model.Processes().Refreshing {
+		t.Fatal("the withdrawn processes read still reads as in flight")
+	}
+	if got := model.Processes().State; got != StateReady {
+		t.Errorf("section state %q, want ready: its rows were not taken away", got)
 	}
 }

@@ -98,9 +98,8 @@ func TestLiveUpdatesKeepTheRowsThatWereThere(t *testing.T) {
 }
 
 func TestThePortPageLoadsTheProcessesItsTreeGroupsBy(t *testing.T) {
-	// The report that the tree looked wrong on a live page: the ports
-	// refreshed every second while the process list the grouping needs was
-	// never loaded, so two unrelated programs called "node" merged into one
+	// The tree groups by the process list, so the port page loads it:
+	// without it, two unrelated programs called "node" merge into one
 	// application row.
 	h := newHarness(t, nil)
 	h.app.Model.SetTab(desktop.TabPorts)

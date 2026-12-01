@@ -802,9 +802,8 @@ func TestListProcessesBoundsWorkerConcurrency(t *testing.T) {
 //
 // On macOS the system withholds the command line and the executable of its
 // own protected processes while their PID, memory, CPU and name read fine.
-// Treating that as a partial scan made every page of the app report
-// incomplete data on every scan, which is the report that the pages never
-// show complete data.
+// That is not a failed scan: a field the system withholds stays empty, and
+// the answer is still reported complete.
 
 func TestAnOptionalFieldTheSystemWithholdsIsNotAFailedScan(t *testing.T) {
 	source := &fakeProcessSource{

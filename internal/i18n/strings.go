@@ -80,6 +80,7 @@ type Strings struct {
 		Ports     string
 		Network   string
 		Files     string
+		Hosts     string
 		Handles   string
 		Settings  string
 	}
@@ -229,6 +230,44 @@ type Strings struct {
 		Self        string
 	}
 
+	// Hosts is the page that edits the system hosts file. Saving asks the
+	// system for the privileges the write needs.
+	Hosts struct {
+		Path                  string
+		Reload                string
+		List                  string
+		Raw                   string
+		Add                   string
+		Enabled               string
+		Address               string
+		Names                 string
+		Comment               string
+		Delete                string
+		Discard               string
+		Save                  string
+		SaveHint              string
+		NoChanges             string
+		Unsaved               string
+		Blocked               string
+		Problems              string
+		Warnings              string
+		Saved                 string
+		SaveFailed            string
+		Unavailable           string
+		ElevationCancelled    string
+		ElevationUnavailable  string
+		ChangedOutside        string
+		LoadFailed            string
+		BadAddress            string
+		NoNames               string
+		BadName               string
+		NameTooLong           string
+		Duplicate             string
+		NameMultipleAddresses string
+		DiscardTitle          string
+		DiscardMessage        string
+	}
+
 	// Handles is the page that lists what a process holds.
 	Handles struct {
 		Load    string
@@ -372,6 +411,7 @@ var english = Strings{
 		Ports     string
 		Network   string
 		Files     string
+		Hosts     string
 		Handles   string
 		Settings  string
 	}{
@@ -380,6 +420,7 @@ var english = Strings{
 		Ports:     "Ports",
 		Network:   "Network",
 		Files:     "Files",
+		Hosts:     "Hosts",
 		Handles:   "Handles",
 		Settings:  "Settings",
 	},
@@ -631,6 +672,75 @@ var english = Strings{
 		Stale:       "The handle no longer names that file; refresh and try again.",
 		Self:        "SysKit does not release its own handles.",
 	},
+	Hosts: struct {
+		Path                  string
+		Reload                string
+		List                  string
+		Raw                   string
+		Add                   string
+		Enabled               string
+		Address               string
+		Names                 string
+		Comment               string
+		Delete                string
+		Discard               string
+		Save                  string
+		SaveHint              string
+		NoChanges             string
+		Unsaved               string
+		Blocked               string
+		Problems              string
+		Warnings              string
+		Saved                 string
+		SaveFailed            string
+		Unavailable           string
+		ElevationCancelled    string
+		ElevationUnavailable  string
+		ChangedOutside        string
+		LoadFailed            string
+		BadAddress            string
+		NoNames               string
+		BadName               string
+		NameTooLong           string
+		Duplicate             string
+		NameMultipleAddresses string
+		DiscardTitle          string
+		DiscardMessage        string
+	}{
+		Path:                  "Path",
+		Reload:                "Reload",
+		List:                  "List",
+		Raw:                   "Raw text",
+		Add:                   "Add mapping",
+		Enabled:               "On",
+		Address:               "Address",
+		Names:                 "Hostnames",
+		Comment:               "Comment",
+		Delete:                "Delete",
+		Discard:               "Discard changes",
+		Save:                  "Save",
+		SaveHint:              "Saving asks the system for administrator permission",
+		NoChanges:             "No unsaved changes",
+		Unsaved:               "Unsaved changes",
+		Blocked:               "Fix the problems to save",
+		Problems:              "%d problems",
+		Warnings:              "%d warnings",
+		Saved:                 "The hosts file was saved.",
+		SaveFailed:            "The hosts file was not saved: %v",
+		Unavailable:           "This platform has no hosts file to manage.",
+		ElevationCancelled:    "The permission prompt was dismissed, so nothing was written.",
+		ElevationUnavailable:  "This build cannot ask for the permission a save needs.",
+		ChangedOutside:        "The hosts file changed outside SysKit; reload it before saving.",
+		LoadFailed:            "The hosts file could not be read: %v",
+		BadAddress:            "Address %q is not an IP",
+		NoNames:               "An entry names no hostnames",
+		BadName:               "Hostname %q is not valid",
+		NameTooLong:           "A hostname is too long",
+		Duplicate:             "An entry repeats another",
+		NameMultipleAddresses: "%s points at %s and %s; the first wins",
+		DiscardTitle:          "Discard unsaved changes?",
+		DiscardMessage:        "Your edits will be lost; the page reloads the file from disk.",
+	},
 	Handles: struct {
 		Load    string
 		PIDHint string
@@ -836,6 +946,7 @@ var zhHans = Strings{
 		Ports     string
 		Network   string
 		Files     string
+		Hosts     string
 		Handles   string
 		Settings  string
 	}{
@@ -844,6 +955,7 @@ var zhHans = Strings{
 		Ports:     "端口",
 		Network:   "网络",
 		Files:     "文件",
+		Hosts:     "主机映射",
 		Handles:   "句柄",
 		Settings:  "设置",
 	},
@@ -1094,6 +1206,75 @@ var zhHans = Strings{
 		Unsupported: "当前平台不支持关闭文件句柄。",
 		Stale:       "该句柄已不再指向那个文件，请刷新后重试。",
 		Self:        "SysKit 不会关闭自己持有的句柄。",
+	},
+	Hosts: struct {
+		Path                  string
+		Reload                string
+		List                  string
+		Raw                   string
+		Add                   string
+		Enabled               string
+		Address               string
+		Names                 string
+		Comment               string
+		Delete                string
+		Discard               string
+		Save                  string
+		SaveHint              string
+		NoChanges             string
+		Unsaved               string
+		Blocked               string
+		Problems              string
+		Warnings              string
+		Saved                 string
+		SaveFailed            string
+		Unavailable           string
+		ElevationCancelled    string
+		ElevationUnavailable  string
+		ChangedOutside        string
+		LoadFailed            string
+		BadAddress            string
+		NoNames               string
+		BadName               string
+		NameTooLong           string
+		Duplicate             string
+		NameMultipleAddresses string
+		DiscardTitle          string
+		DiscardMessage        string
+	}{
+		Path:                  "路径",
+		Reload:                "重新加载",
+		List:                  "列表",
+		Raw:                   "原文",
+		Add:                   "添加映射",
+		Enabled:               "启用",
+		Address:               "地址",
+		Names:                 "主机名",
+		Comment:               "注释",
+		Delete:                "删除",
+		Discard:               "放弃更改",
+		Save:                  "保存",
+		SaveHint:              "保存时会请求管理员权限",
+		NoChanges:             "没有未保存的更改",
+		Unsaved:               "有未保存的更改",
+		Blocked:               "修复错误后才能保存",
+		Problems:              "%d 个错误",
+		Warnings:              "%d 个警告",
+		Saved:                 "hosts 已保存。",
+		SaveFailed:            "未能保存 hosts：%v",
+		Unavailable:           "当前平台没有可管理的 hosts 文件。",
+		ElevationCancelled:    "权限请求被取消，未写入任何内容。",
+		ElevationUnavailable:  "当前构建无法请求保存所需的管理员权限。",
+		ChangedOutside:        "hosts 文件已在 SysKit 之外被修改，请先重新加载。",
+		LoadFailed:            "无法读取 hosts 文件：%v",
+		BadAddress:            "地址 %q 不是 IP",
+		NoNames:               "有条目没有主机名",
+		BadName:               "主机名 %q 无效",
+		NameTooLong:           "主机名过长",
+		Duplicate:             "有条目重复",
+		NameMultipleAddresses: "%s 指向 %s 与 %s，生效的是第一个",
+		DiscardTitle:          "放弃未保存的更改？",
+		DiscardMessage:        "你的修改将丢失，页面会从磁盘重新读取文件。",
 	},
 	Handles: struct {
 		Load    string

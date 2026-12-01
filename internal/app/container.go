@@ -21,6 +21,9 @@ type Container struct {
 	// CanReleaseFileHandles says whether this platform can close one file
 	// handle a process holds. The Files page offers the action only then.
 	CanReleaseFileHandles bool
+	// Hosts reads and writes the system hosts file. Writing asks the system
+	// for the privileges it needs; it is nil on a platform with no provider.
+	Hosts *service.HostsService
 }
 
 func NewContainer() *Container {
@@ -30,6 +33,10 @@ func NewContainer() *Container {
 func NewContainerWithSystem(system ports.System) *Container {
 	processes := service.NewProcessService(system)
 	_, canReleaseHandles := system.(ports.FileHandleCloser)
+	var hosts *service.HostsService
+	if provider, ok := system.(ports.HostsProvider); ok {
+		hosts = service.NewHostsService(provider)
+	}
 	return &Container{
 		Processes:             processes,
 		Network:               service.NewNetworkService(system, processes),
@@ -39,5 +46,6 @@ func NewContainerWithSystem(system ports.System) *Container {
 		Doctor:                service.NewDoctorService(system),
 		Terminator:            service.NewTerminator(system),
 		CanReleaseFileHandles: canReleaseHandles,
+		Hosts:                 hosts,
 	}
 }

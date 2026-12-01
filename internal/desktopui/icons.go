@@ -93,6 +93,8 @@ func pageIcon(id string) *ui.SVG {
 		return iconNetwork
 	case "files":
 		return iconFile
+	case "hosts":
+		return iconFile
 	case "handles":
 		return iconHandle
 	case "settings":

@@ -65,8 +65,8 @@ func TestTheNetworkCardRanksApplications(t *testing.T) {
 }
 
 func TestTheRankingCardsCarryNoCaption(t *testing.T) {
-	// The report: a line of explanation under every ranking card repeated
-	// what the titles already said, and squeezed the lists.
+	// The ranking cards carry no caption: a line of explanation under each
+	// would repeat what the titles say and squeeze the lists.
 	h := newHarness(t, nil)
 	h.app.Model.Apply(desktop.OverviewLoadedEvent{
 		Gen: 1,
@@ -145,10 +145,8 @@ func TestAnUnmeasuredNetworkSaysSoRatherThanRankingNothing(t *testing.T) {
 }
 
 func TestTheCPUAndMemoryCardsRankApplications(t *testing.T) {
-	// The report: CPU and memory listed processes, so a browser showed up
-	// once per renderer while disk and network showed it once. All four
-	// cards now answer "which application", with the count of processes
-	// summed into it.
+	// All four cards answer "which application": a browser is one line, not
+	// one line per renderer, with the count of processes summed into it.
 	h := newHarness(t, nil)
 	h.app.Model.Apply(desktop.OverviewLoadedEvent{
 		Gen: 1,
@@ -180,8 +178,8 @@ func TestTheCPUAndMemoryCardsRankApplications(t *testing.T) {
 }
 
 func TestTheApplicationCopyButtonHugsItsName(t *testing.T) {
-	// The report: the copy button sat at the row's far edge, away from the
-	// name it copies. It now follows the name directly.
+	// The copy button follows the name it copies, rather than sitting at the
+	// row's far edge away from it.
 	h := newHarness(t, nil)
 	h.app.Model.Apply(desktop.OverviewLoadedEvent{
 		Gen: 1,

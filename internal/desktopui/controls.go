@@ -9,11 +9,9 @@ import (
 //
 // MyGo's own widgets already carry the right parts — a magnifier, a clear
 // button, a caret, a placeholder, a focus ring — so these wrap them and
-// change one thing: the face. The stock field sat on a white page as a
-// white box with a hairline nobody saw, which is the report "the input
-// boxes are not clear enough". Giving the face a slight fill, a visible
-// border and a roomier height is what makes an empty box read as something
-// to type in.
+// change one thing: the face. The stock face reads as a white box with a
+// hairline on a white page; a slight fill, a visible border and a roomier
+// height are what make an empty box read as something to type in.
 
 // searchField draws the page's search box.
 //
@@ -59,8 +57,8 @@ func segmented(c *ui.Context, p palette, selected *int, label string, labels ...
 
 // pill is the status of a collection: a short phrase on a tinted face, so
 // that partial data and a failure are visible without reading a sentence.
-func pill(c *ui.Context, text string, fg, bg ui.Color) {
-	ui.Row(c).Padding(3, 9).Radius(999).Background(bg).Children(func() {
+func pill(c *ui.Context, text string, fg, bg ui.Color) ui.Element {
+	return ui.Row(c).Padding(3, 9).Radius(999).Background(bg).Children(func() {
 		ui.Text(c, text).FontSize(11).TextColor(fg)
 	})
 }

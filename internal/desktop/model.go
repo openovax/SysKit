@@ -29,6 +29,9 @@ const (
 	// were a separate page that asked the second question in another
 	// table; one page with a switch says it once.
 	TabFiles
+	// TabHosts edits the system hosts file. Its writes ask the system for
+	// the privileges they need, which every other page never does.
+	TabHosts
 	// TabSettings is the preferences page. It is last and apart from the
 	// pages that inspect the machine: it configures the tool rather than
 	// reporting on the system.
@@ -38,10 +41,10 @@ const (
 // TabIDs are the sidebar's IDs, in the order they show. A tab's ID is also
 // what the configuration file stores, so that a change of order does not
 // change a saved preference.
-var TabIDs = []string{"overview", "processes", "ports", "network", "files", "settings"}
+var TabIDs = []string{"overview", "processes", "ports", "network", "files", "hosts", "settings"}
 
 // TabTitles are the sidebar's labels, in the same order as TabIDs.
-var TabTitles = []string{"Overview", "Processes", "Ports", "Network", "Files", "Settings"}
+var TabTitles = []string{"Overview", "Processes", "Ports", "Network", "Files", "Hosts", "Settings"}
 
 // ID of the tab, as the sidebar and the configuration know it.
 func (t Tab) ID() string {
@@ -62,8 +65,8 @@ func (t Tab) Title() string {
 // TabFromID maps a saved ID back to its tab, reporting false for an ID this
 // build does not know.
 func TabFromID(id string) (Tab, bool) {
-	// "handles" was its own page before the two became one: a settings file
-	// written then still opens the page that now answers it.
+	// A settings file that names "handles", from a build whose Files and
+	// Handles pages were separate, opens the page that answers it.
 	if id == "handles" {
 		return TabFiles, true
 	}
@@ -152,18 +155,22 @@ func (s *OverviewSection) Fail(err error) {
 	s.Warnings = nil
 }
 
-// Cancel records that the caller withdrew the summary's collection.
+// Cancel records that the caller withdrew the summary's collection. A
+// summary that already shows its figures keeps saying so: it still has the
+// answer it had, and a withdrawn refresh is not a page that was cancelled.
 func (s *OverviewSection) Cancel() {
-	s.State = StateCancelled
-	s.Err = ""
+	s.Refreshing = false
+	if !s.Loaded {
+		s.State = StateCancelled
+		s.Err = ""
+	}
 }
 
 // StartLoading marks a collection as running, keeping the rows it had.
 func (s *Section[T]) StartLoading() {
-	// A section that already holds rows keeps its ready state while it
-	// collects again: flipping it to "loading" on every refresh made a page
-	// with data look like it was clearing itself each time anything moved.
-	// The first collection is the one that has nothing to show yet.
+	// Only a section with nothing yet says it is loading: one that already
+	// holds rows stays ready while it collects again, so a page with data
+	// does not read as clearing itself on every refresh.
 	if !s.Loaded && len(s.Rows) == 0 {
 		s.State = StateLoading
 	}
@@ -192,11 +199,15 @@ func (s *Section[T]) Fail(err error) {
 	s.Warnings = nil
 }
 
-// Cancel records that the caller withdrew the collection.
+// Cancel records that the caller withdrew the collection. A section that
+// already shows rows keeps saying so: the rows are still the answer it
+// has, and a withdrawn refresh is not a page that was cancelled.
 func (s *Section[T]) Cancel() {
 	s.Refreshing = false
-	s.State = StateCancelled
-	s.Err = ""
+	if !s.Loaded {
+		s.State = StateCancelled
+		s.Err = ""
+	}
 }
 
 // SortOrder is which column a table sorts by and in which direction. The

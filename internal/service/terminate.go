@@ -60,11 +60,18 @@ var ErrTerminatingSelf = errors.New("refusing to terminate SysKit itself")
 // Terminate asks a process to exit and reports what happened.
 //
 // It checks, in this order: that the PID is one, that it is not this
-// process, that the process exists and belongs to this user, and only then
-// that the platform can carry out the request. Checking the platform last
-// means a person who asks to end their own process on Linux gets the truth
-// about their process, not a message about the operating system.
-func (t *Terminator) Terminate(ctx context.Context, pid int32, kind domain.TerminationKind) (domain.Termination, error) {
+// process, that the process is the one the caller saw, that it exists and
+// belongs to this user, and only then that the platform can carry out the
+// request. Checking the platform last means a person who asks to end their
+// own process on Linux gets the truth about their process, not a message
+// about the operating system.
+//
+// expectStart is when the process the caller confirmed started, as the read
+// that asked for the confirmation reported it: a PID the system reused in
+// the meantime already names another program, and ending that program would
+// be an answer to a question nobody asked. A zero time is a caller that has
+// no identity to compare, as one confirming a group by its PIDs alone.
+func (t *Terminator) Terminate(ctx context.Context, pid int32, expectStart time.Time, kind domain.TerminationKind) (domain.Termination, error) {
 	if pid <= 0 {
 		return domain.Termination{}, fmt.Errorf("invalid PID %d: must be positive", pid)
 	}
@@ -84,6 +91,10 @@ func (t *Terminator) Terminate(ctx context.Context, pid int32, kind domain.Termi
 	}
 	if result == nil {
 		return domain.Termination{}, domain.ErrProcessNotFound
+	}
+	if !expectStart.IsZero() && !result.StartTime.IsZero() && !result.StartTime.Equal(expectStart) {
+		return domain.Termination{}, fmt.Errorf("%w: PID %d now names a process that started at %s",
+			domain.ErrProcessNotFound, pid, result.StartTime.Format(time.RFC3339))
 	}
 
 	// Ownership is checked before the platform is asked to do anything:

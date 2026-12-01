@@ -42,7 +42,7 @@ func newProcessListCommand(container *app.Container, options *globalOptions) *co
 			defer cancel()
 			result, err := container.Processes.ListProcesses(ctx)
 			if err != nil {
-				return err
+				return newCollectionError(err)
 			}
 			parsed := service.ParseQuery(query)
 			result.Data = withoutOwnProcess(service.FilterProcesses(result.Data, parsed), parsed)
@@ -65,7 +65,7 @@ func newProcessSearchCommand(container *app.Container, options *globalOptions) *
 			defer cancel()
 			result, err := container.Processes.ListProcesses(ctx)
 			if err != nil {
-				return err
+				return newCollectionError(err)
 			}
 			parsed := service.ParseQuery(args[0])
 			result.Data = withoutOwnProcess(service.FilterProcesses(result.Data, parsed), parsed)
@@ -88,7 +88,7 @@ func newProcessInfoCommand(container *app.Container, options *globalOptions) *co
 			defer cancel()
 			result, err := container.Processes.GetProcess(ctx, int32(value))
 			if err != nil {
-				return err
+				return newCollectionError(err)
 			}
 			return writeResult(command, result, renderProcessInfo)
 		},

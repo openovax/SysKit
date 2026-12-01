@@ -31,7 +31,7 @@ func newTray(window *structWindow, view *desktopui.App, settings config.Config) 
 	})
 	if err != nil {
 		// A missing tray is not a reason to refuse to run: the window
-		// still works, and the close button then quits as it did before.
+		// still works, and the close button quits the app.
 		log.Printf("syskit: tray unavailable: %v", err)
 		return nil
 	}

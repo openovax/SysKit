@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -78,11 +79,8 @@ func processIdentityOf(process domain.Process) string {
 }
 
 // killModal shows the confirmation as MyGo's own modal: above the window,
-// over a dimmed page, with the keyboard.
-//
-// It used to be an ordinary column appended to the page, which put it at
-// the end of the scroll: the dialog appeared below the content it was
-// asking about.
+// over a dimmed page, with the keyboard. An ordinary column would sit at
+// the end of the page's flow, below the rows it is asking about.
 func (a *App) killModal(c *ui.Context, p palette) {
 	s := a.strings
 	open := a.pendingKill != nil
@@ -170,7 +168,9 @@ func (a *App) confirmKill(row desktop.ProcessRow) {
 
 	window := a.Window
 	go func() {
-		result, err := services.Terminator.Terminate(a.ctx, process.PID, kind)
+		// The identity the dialog described goes with the request: a PID
+		// the system reused since then names another program.
+		result, err := services.Terminator.Terminate(a.ctx, process.PID, process.StartTime, kind)
 		if window != nil {
 			// Apply on the UI thread: the notice, the dialog and the
 			// refresh are all view state, and a worker goroutine writing
@@ -306,7 +306,9 @@ func (a *App) confirmGroupKill(group groupKill) {
 	go func() {
 		ended, refused, failed := 0, 0, 0
 		for _, pid := range group.PIDs {
-			_, err := services.Terminator.Terminate(a.ctx, pid, domain.TerminateAsk)
+			// The group is confirmed by its PIDs, which carry no start
+			// time to compare: the ownership rule alone guards each.
+			_, err := services.Terminator.Terminate(a.ctx, pid, time.Time{}, domain.TerminateAsk)
 			switch {
 			case err == nil:
 				ended++

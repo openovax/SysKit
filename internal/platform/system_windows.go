@@ -20,6 +20,7 @@ func newSystem() ports.System {
 		FileProvider:    resources,
 		HandleProvider:  resources,
 		networkStats:    common.NewNetworkStatsProvider(),
+		hosts:           common.NewHostsProvider(),
 	}
 }
 

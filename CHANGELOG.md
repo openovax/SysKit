@@ -7,6 +7,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The Hosts page edits the system hosts file: mappings as editable rows
+  (address, hostnames, comment, enabled) or as raw text. Everything nobody
+  edits is written back byte for byte — line endings, a BOM, comments and a
+  legacy encoding survive a save. Validation runs before the prompt and its
+  findings open from one line in the save bar. A save asks the system for
+  elevation, keeps a timestamped backup, replaces the file atomically, and
+  refuses to overwrite a file changed since it was read.
+- The elevated helper accepts only a request this tool wrote — a fixed name
+  inside the user's temporary directory — and resolves the system's own
+  hosts file from the system directory rather than from the environment. On
+  Windows it shows the target, the size, the SHA-256 and the first lines
+  before it writes, so the consent prompt's "SysKit" is answered by what the
+  write is.
+
+### Fixed
+
+- Ending a process checks that it is the one the confirmation described: a
+  PID the system reused in the meantime names another program, and the
+  termination is refused instead of ending that program.
+- The Files page collects only the question that was asked: typing a path
+  or PID no longer starts periodic scans of half-typed text.
+- A ports read withdraws the processes collection it replaced, so a failed
+  ports read no longer leaves the Processes page's live refresh waiting for
+  an answer that will not come.
+- A connection read canceled by its caller is not cached and served to the
+  next question as its failure.
+- A settings file that cannot be written is reported, rather than the
+  failure being silent.
+- On macOS, unreadable targets in other users' processes no longer mark
+  every "who holds this path" answer partial with a warning per path.
+- CLI list commands exit 6 when the collection fails, as the exit-code
+  table says, rather than exiting 1 like a usage error.
+
 ## [0.2.0] - 2026-11-30
 
 ### Added

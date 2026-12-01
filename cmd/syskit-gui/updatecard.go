@@ -20,8 +20,7 @@ import (
 //
 // macOS defers the activation of an app that starts with no window to the
 // first window it orders front, which would then be this card. The main
-// window shows at launch and takes that activation, as it did before the
-// card existed.
+// window shows at launch and takes that activation first.
 type updateCardWindow struct {
 	view   *desktopui.App
 	tray   *mygo.Tray

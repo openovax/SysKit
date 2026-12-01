@@ -42,9 +42,10 @@ Read-only by default. Every command the CLI ships lists, filters and
 exports; it does not kill processes, close handles, unlock files or
 elevate itself. The desktop window can end a process the current user
 owns, or — on Windows — release a file by closing one of its handles,
-each after a confirmation — see [Desktop app](#desktop-app). A system tool
-that changes state before it can explain it is harder to trust than one
-that only reports.
+each after a confirmation; its Hosts page can also save an edited hosts
+file, and that one save asks the system for elevation — see
+[Desktop app](#desktop-app). A system tool that changes state before it
+can explain it is harder to trust than one that only reports.
 
 `syskit doctor` probes what this build may do on this machine, with the
 evidence, so that "no such process" and "not allowed to see it" are told
@@ -153,9 +154,11 @@ answer from a partial one:
 
 ## Desktop app
 
-`make run-gui`, or `bin/syskit-gui`. The sidebar has six pages: Overview,
-Processes, Ports, Network, Files, Settings. The Files page answers both
-questions about what a process holds: its open files and its handles.
+`make run-gui`, or `bin/syskit-gui`. The sidebar has seven pages: Overview,
+Processes, Ports, Network, Files, Hosts, Settings. The Files page answers
+both questions about what a process holds: its open files and its handles.
+The Hosts page edits the system hosts file, and is the one page that asks
+for elevation, at the save.
 
 - **Refresh follows a clock you own.** Live refresh is on by default every
   2 s, and pauses whenever the window is hidden or in the background; turn
@@ -277,6 +280,16 @@ processes holds on it, and it refuses that for its own process or another
 user's. It does not force-delete anything. The file pages say which processes
 hold a path open; they do not report byte-range locks, which these platforms
 do not attribute to a process for an unprivileged caller.
+
+The Hosts page is the one write aimed at a system file. A save asks the
+system for elevation, and the elevated helper only accepts a request this
+tool wrote — a fixed name in the user's temporary directory — for the
+system's own hosts file, resolved from the system directory rather than from
+the environment. On Windows the helper shows the target, the size, the
+SHA-256 and the first lines before it writes, so the consent prompt's
+"SysKit" is answered by what the write is. A save that would replace a file
+changed since it was read is refused, and the previous file is kept beside
+it as a timestamped backup.
 
 ## Build and package
 

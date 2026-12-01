@@ -12,9 +12,9 @@ import (
 	"github.com/openovax/syskit/internal/service"
 )
 
-// The reports from this round: missing copy buttons, uneven cards, one
-// grouping too many, a page that rebuilt its tree every frame, and two pages
-// that asked the same question.
+// What the window holds to: copy buttons on the identifiers worth copying,
+// cards of one size, one level per grouping, a tree built when its inputs
+// change, and one page per question.
 
 func TestTheOverviewRanksCPUAndDiskAsWellAsMemory(t *testing.T) {
 	h := newHarness(t, nil)
@@ -57,8 +57,7 @@ func TestTheOverviewRanksCPUAndDiskAsWellAsMemory(t *testing.T) {
 }
 
 func TestTheStatCardsShareOneSize(t *testing.T) {
-	// The report: the cards had different heights, because a card with a
-	// detail line grew and its neighbours did not.
+	// The cards share one height, with or without a detail line.
 	h := newHarness(t, nil)
 	h.app.Model.Apply(desktop.OverviewLoadedEvent{
 		Gen:    1,
@@ -87,8 +86,8 @@ func TestTheStatCardsShareOneSize(t *testing.T) {
 }
 
 func TestTheProcessTableOffersStoppingFromItsOwnRow(t *testing.T) {
-	// The report: the action was only in the details panel, so a person had
-	// to select a row first to end it.
+	// The row carries the action, so ending a process takes no earlier
+	// selection.
 	h := newHarness(t, nil)
 	h.app.Model.SetTab(desktop.TabProcesses)
 	h.app.Model.Apply(desktop.ProcessesLoadedEvent{
@@ -109,8 +108,8 @@ func TestTheProcessTableOffersStoppingFromItsOwnRow(t *testing.T) {
 }
 
 func TestIdentifiersCarryACopyButton(t *testing.T) {
-	// The report: picking a PID out of a table with the pointer is fiddly,
-	// so every identifier a person would copy has a button.
+	// Picking a PID out of a table with the pointer is fiddly, so every
+	// identifier a person would copy has a button.
 	h := newHarness(t, nil)
 	h.app.Model.SetTab(desktop.TabProcesses)
 	h.app.Model.Apply(desktop.ProcessesLoadedEvent{
@@ -163,8 +162,8 @@ func TestThePortTreeGroupsByApplicationPackage(t *testing.T) {
 }
 
 func TestASingleProcessApplicationHasNoSecondLevel(t *testing.T) {
-	// The report: a program with one process showed a process row that
-	// repeated its name and count one indent deeper.
+	// A program with one process shows no second level: the process row
+	// would only repeat its name and count one indent deeper.
 	h := newHarness(t, nil)
 	h.app.Model.Apply(desktop.ProcessesLoadedEvent{
 		Gen: 1,
@@ -238,8 +237,9 @@ func TestAnApplicationRowCanEndAllOfItsProcesses(t *testing.T) {
 }
 
 func TestThePortTreeIsNotRebuiltEveryFrame(t *testing.T) {
-	// The report: the page rebuilt its tree on every frame, which the
-	// pointer moving across the window triggered dozens of times a second.
+	// The tree is built when its inputs change, not on every frame, which
+	// the pointer moving across the window triggers dozens of times a
+	// second.
 	h := newHarness(t, nil)
 	h.app.Model.Apply(desktop.ProcessesLoadedEvent{
 		Gen: 1,
@@ -310,8 +310,8 @@ func TestARefreshWithTheSameRowsKeepsTheOutline(t *testing.T) {
 }
 
 func TestTheFilesPageAnswersAllThreeQuestions(t *testing.T) {
-	// The report: Files and Handles were two pages asking about what
-	// processes hold. They are one page with a switch.
+	// Files and Handles are one page with a switch: the three questions
+	// about what processes hold are answered where they are asked.
 	h := newHarness(t, nil)
 	h.app.Model.SetTab(desktop.TabFiles)
 	h.tester.Frame()
@@ -328,12 +328,10 @@ func TestTheFilesPageAnswersAllThreeQuestions(t *testing.T) {
 }
 
 func TestTheFoldedSidebarCentersItsIconsAndNamesThemOnHover(t *testing.T) {
-	// The reports: folded, the icons had no labels at all, so the navigation
-	// became a memory test; the chosen item's highlight stopped short of the
-	// icon; and the strip was not centered. All three were one bug: the
-	// item, given all the room the sidebar's padded column has left, was
-	// narrower than its own icon, so the icon spilled out of the highlight,
-	// shrank the area that takes a hover and showed no tip over most of it.
+	// Folded, the strip is centered and every item is named by its tooltip:
+	// the item takes the width the sidebar's padded column leaves, so the
+	// icon sits inside the highlight, the hover area covers it, and the tip
+	// shows over all of it.
 	h := newHarness(t, nil)
 	h.app.sidebarCollapsed = true
 	h.app.Model.SetTab(desktop.TabProcesses)

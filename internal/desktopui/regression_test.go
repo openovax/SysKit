@@ -9,14 +9,14 @@ import (
 	"github.com/openovax/syskit/internal/service"
 )
 
-// The behaviours reported from using the window: a click that did nothing,
-// a page that reloaded on every visit, arrows on rows with nothing below
-// them, and no way to free a port.
+// The behaviours a person relies on: a click shows its effect in the next
+// frame, a collected page does not scan again on a visit, only rows with
+// children take an arrow, and an occupied port offers a way to free it.
 
 func TestAClickTakesEffectInTheNextFrame(t *testing.T) {
-	// The report: "nothing responds to a click". A click's callback runs
-	// after the frame is built, so without asking for another frame the
-	// window kept showing the state from before it.
+	// A click's callback runs after the frame is built, so the view asks
+	// for another frame: without it the window shows the state from before
+	// the click.
 	h := newHarness(t, nil)
 	h.app.Model.SetTab(desktop.TabSettings)
 	h.tester.Frame()
@@ -31,8 +31,8 @@ func TestAClickTakesEffectInTheNextFrame(t *testing.T) {
 }
 
 func TestSwitchingToACollectedPageDoesNotScanAgain(t *testing.T) {
-	// The report: "every page load refreshes". A page that already holds
-	// rows shows them at once, so returning to it scans nothing.
+	// A page that already holds rows shows them at once, so returning to it
+	// scans nothing.
 	h := newHarness(t, nil)
 	h.click(t, "Processes")
 	h.settle(t)
@@ -72,9 +72,8 @@ func TestAPageWithNothingCollectedStillLoadsOnArrival(t *testing.T) {
 }
 
 func TestPortLeavesHaveNothingToExpand(t *testing.T) {
-	// The report: "a port still shows an arrow". MyGo draws one for every
-	// item whose children function answers with a slice, so a leaf must
-	// answer nil.
+	// MyGo draws an arrow for every item whose children function answers
+	// with a slice, so a leaf answers nil.
 	h := newHarness(t, nil)
 	ports := []domain.Port{
 		{Protocol: "tcp", LocalAddr: "127.0.0.1", LocalPort: 3000, State: "LISTEN", PID: 10},
@@ -139,7 +138,7 @@ func TestThePortPageOffersStoppingTheOwner(t *testing.T) {
 }
 
 func TestTheSidebarFoldsToIconsAndBack(t *testing.T) {
-	// The report: "the menu cannot be collapsed".
+	// The navigation folds to icons and comes back.
 	h := newHarness(t, nil)
 	h.tester.Frame()
 	if h.app.sidebarCollapsed {
@@ -176,8 +175,8 @@ func TestTheSidebarFoldsToIconsAndBack(t *testing.T) {
 }
 
 func TestTheSidebarNoLongerHoldsTheAutoRefreshSwitch(t *testing.T) {
-	// The report: it belongs with the settings, not beside the navigation
-	// where it is easy to hit by accident.
+	// The auto-refresh switch lives with the settings, not beside the
+	// navigation where it is easy to hit by accident.
 	h := newHarness(t, nil)
 	h.tester.Frame()
 	texts := strings.Join(h.texts(), " ")
@@ -187,7 +186,7 @@ func TestTheSidebarNoLongerHoldsTheAutoRefreshSwitch(t *testing.T) {
 }
 
 func TestALoadingPageShowsAProgressIcon(t *testing.T) {
-	// The report: a loading state with no sign of progress.
+	// A loading state shows a sign of progress.
 	h := newHarness(t, nil)
 	h.app.Model.SetTab(desktop.TabProcesses)
 	h.app.Model.Apply(desktop.StartedEvent{What: desktop.KindProcesses, Gen: 1})

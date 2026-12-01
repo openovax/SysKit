@@ -20,6 +20,9 @@ type system struct {
 	// networkUsage is nil where the platform reports no per-process byte
 	// counters. Named for the same reason as networkStats.
 	networkUsage ports.ProcessNetworkUsageProvider
+	// hosts reads the system hosts file. Writing is not part of it: that is
+	// an elevated step the desktop app asks for at save time.
+	hosts ports.HostsProvider
 }
 
 func NewSystem() ports.System {
@@ -65,4 +68,15 @@ func (s system) ProcessNetworkUsage(ctx context.Context) ([]domain.ProcessNetwor
 		return nil, nil
 	}
 	return s.networkUsage.ProcessNetworkUsage(ctx)
+}
+
+// HostsPath is the system hosts file.
+func (s system) HostsPath() string {
+	return s.hosts.HostsPath()
+}
+
+// ReadHosts reads the hosts file. Writing it is a separate, elevated step
+// that is not part of this provider.
+func (s system) ReadHosts(ctx context.Context) ([]byte, error) {
+	return s.hosts.ReadHosts(ctx)
 }

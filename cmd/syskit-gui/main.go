@@ -18,6 +18,8 @@ import (
 	"github.com/openovax/syskit/internal/config"
 	"github.com/openovax/syskit/internal/desktop"
 	"github.com/openovax/syskit/internal/desktopui"
+	"github.com/openovax/syskit/internal/hostsfile"
+	"github.com/openovax/syskit/internal/platform/common"
 )
 
 // version is set at build time with -ldflags "-X main.version=...". A
@@ -31,6 +33,13 @@ func main() {
 	// directory before the process goes, so that a crash can be reported
 	// rather than guessed at.
 	defer crashGuard()
+
+	// The elevated copy of this executable writes the hosts file and exits:
+	// it has no window, and the request says what to write. It is checked
+	// before any window or argument parsing, so that copy does one thing.
+	if requestPath, ok := hostsApplyArg(os.Args[1:]); ok {
+		os.Exit(hostsfile.RunApply(common.HostsPath(), requestPath))
+	}
 
 	mygo.App.SetName("SysKit")
 	version = buildVersion(version, mygo.App.Version())
@@ -233,7 +242,7 @@ var quitting atomic.Bool
 // "the app is ending". The close button hides, because the tray can bring
 // the window back; the close a quit performs must go through, because a
 // prevented one cancels the quit. Without a tray there is nothing to hide
-// to, and the close quits as it did before the tray existed.
+// to, so the close quits the app.
 func hidesOnClose(hasTray, quitting bool) bool { return hasTray && !quitting }
 
 // structWindow keeps the window and the tray, so that either can bring the

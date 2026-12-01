@@ -16,10 +16,10 @@ import (
 // responder before it is installed as the content view, so the system sees
 // a view in no window and says "this would eventually crash when the view
 // is freed". A person closing the window and reopening it from the tray is
-// the shape that produces those freed views. The check below hides and
-// shows the one window instead, which is what the close button now does,
-// and it fails if the window is rebuilt rather than shown, so that a
-// regression is visible without a person having to click.
+// the shape that produces those freed views. The close button therefore
+// hides and shows the one window, and the check below does the same: it
+// fails if the window is rebuilt rather than shown, so that a regression
+// is visible without a person having to click.
 //
 // It runs when SYSKIT_LIFECYCLE names a count: the app hides and shows the
 // window that many times, then quits. Nothing else about a normal launch
@@ -43,10 +43,11 @@ func lifecycleCycles() int {
 //
 // Each round is the close the close button sends and the reopen the tray
 // item sends, in that order. The window is asked whether it is still the
-// same window after every round: the close button hides it now, and a
-// window that was destroyed instead is the one whose teardown frees a view
-// the system still believes is a first responder. That is the fault this
-// check exists to catch, so a rebuilt window fails the check.
+// same window after every round: the close button hides it rather than
+// closing it, and a window that was destroyed instead is the one whose
+// teardown frees a view the system still believes is a first responder.
+// That is the fault this check exists to catch, so a rebuilt window fails
+// the check.
 func runLifecycle(window *structWindow, view *desktopui.App, settings config.Config, cycles int) {
 	win := window.current()
 	if win == nil {

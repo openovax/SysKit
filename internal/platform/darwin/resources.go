@@ -343,7 +343,10 @@ func (p *ResourceProvider) scanProcess(ctx context.Context, pid int32, query *co
 					return nil, nil, ctxErr
 				}
 				if statErr != nil {
-					scanErrors = append(scanErrors, fmt.Errorf("match FD %d target %q: %w", fd.proc_fd, path, common.ClassifyPermission(statErr)))
+					// A target this scan cannot stat is one it cannot
+					// compare: another user's file is unreadable here and
+					// unrelated to the question, and counting each of them
+					// marked every answer partial with one warning per path.
 					continue
 				}
 				if !os.SameFile(query.Info, candidateInfo) {

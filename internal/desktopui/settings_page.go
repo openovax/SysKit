@@ -166,8 +166,7 @@ func (a *App) persistSettings() {
 		return
 	}
 	if err := a.Store.Save(a.Settings(config.Default())); err != nil {
-		a.notice = fmt.Sprintf(a.strings.Settings.SaveFailed, err)
-		a.noticeErr = true
+		a.showToast(fmt.Sprintf(a.strings.Settings.SaveFailed, err))
 	}
 }
 

@@ -56,9 +56,9 @@ func TestSamplerDoesNotCacheMissingStartTime(t *testing.T) {
 }
 
 func TestSamplerReturnsCPUAndDiskRatesFromOneSample(t *testing.T) {
-	// The report: every disk rate read 0 B/s. CPU and disk must be read from
-	// the same previous sample; computing them one after the other used to
-	// overwrite the counters the disk rate needed.
+	// CPU and disk are read from the same previous sample: a sampling step
+	// that recorded its counters between the two would leave the disk rate
+	// nothing to compare against.
 	sampler := NewProcessSampler()
 	start := time.Unix(100, 0)
 	sampler.Sample(domain.Process{

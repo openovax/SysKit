@@ -1,6 +1,7 @@
 package desktopui
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -158,5 +159,22 @@ func TestCheckForUpdatesSaysNoSourceIsConfigured(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("the update button said nothing: %v", h.texts())
+	}
+}
+
+// A preference that cannot be saved is reported: a choice that silently
+// does not persist is worse than one that is refused.
+func TestAFailedSettingsSaveIsReported(t *testing.T) {
+	h := newHarness(t, nil)
+	t.Cleanup(h.app.Close)
+	blocker := filepath.Join(t.TempDir(), "not-a-directory")
+	if err := os.WriteFile(blocker, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h.app.Store = config.Store{Path: filepath.Join(blocker, "config.yaml")}
+
+	h.app.persistSettings()
+	if h.app.toast == "" {
+		t.Fatal("a settings save that failed was not reported")
 	}
 }

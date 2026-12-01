@@ -13,11 +13,11 @@ import (
 	"github.com/openovax/syskit/internal/domain"
 )
 
-// The reports from this round, each as a property rather than a label.
+// The window's properties, each checked as a property rather than a label.
 
 func TestTheOverviewRanksInTwoRows(t *testing.T) {
-	// The report: CPU and memory belong on one row, disk and network on the
-	// next, rather than three unrelated measures side by side.
+	// CPU and memory share one row, disk and network the next, rather than
+	// three unrelated measures side by side.
 	h := newHarness(t, nil)
 	h.app.Model.Apply(desktop.OverviewLoadedEvent{
 		Gen: 1,
@@ -58,7 +58,7 @@ func TestTheOverviewRanksInTwoRows(t *testing.T) {
 }
 
 func TestMemoryIsFormattedForAPerson(t *testing.T) {
-	// The report: show "512.0 MiB", not a byte count.
+	// Memory reads as "512.0 MiB", not as a byte count.
 	h := newHarness(t, nil)
 	h.app.Model.Apply(desktop.OverviewLoadedEvent{
 		Gen: 1,
@@ -153,11 +153,10 @@ func TestTheNetworkCardShowsHostThroughputOrSaysItIsNotMeasured(t *testing.T) {
 }
 
 func TestTheNetworkCardIsTheSameSizeAsTheDiskCard(t *testing.T) {
-	// The report: the network card was shorter than the disk card beside
-	// it. The row stretched the columns, but the card inside a column kept
-	// its content height, so the two boxes did not line up. The fix lets the
-	// card fill its column; this reads the drawn borders to check the two
-	// boxes are the same size and in the same row.
+	// The network card is the disk card's size: each card fills its column,
+	// so the row's stretch reaches the card and the two boxes line up. This
+	// reads the drawn borders to check they are the same size and in the
+	// same row.
 	h := newHarness(t, nil)
 	h.app.Model.Apply(desktop.OverviewLoadedEvent{Gen: 1, Result: overviewResult()})
 	h.app.Model.SetTab(desktop.TabOverview)
@@ -270,10 +269,9 @@ func lastRowCards(t *testing.T, img *image.RGBA) []cardBox {
 }
 
 func TestDuplicateSocketsAppearOnce(t *testing.T) {
-	// The report: Chrome's ports all looked the same, because the platform
-	// reports one socket once per descriptor and the list kept every copy.
-	// Deduplication belongs in the collector, which this asserts at the
-	// point a person reads: the count in the header.
+	// The platform reports one socket once per descriptor, and the collector
+	// keeps one row per socket; this asserts it at the point a person reads:
+	// the count in the header.
 	h := newHarness(t, nil)
 	socket := domain.Port{Protocol: "udp", LocalAddr: "*", LocalPort: 5353, PID: 85}
 	h.app.Model.Apply(desktop.PortsLoadedEvent{
@@ -286,8 +284,8 @@ func TestDuplicateSocketsAppearOnce(t *testing.T) {
 	h.app.Model.SetTab(desktop.TabPorts)
 	h.tester.Frame()
 
-	// The model holds what the collector gave it; the collector now gives
-	// one. What the view must not do is imply they are distinguishable.
+	// The model holds what it was given: deduplication is the collector's,
+	// and the view shows the rows it holds.
 	tree := buildTreeFor(h)
 	if tree.Total != 3 {
 		t.Errorf("%d ports in the tree, want the three the model holds", tree.Total)
@@ -295,8 +293,7 @@ func TestDuplicateSocketsAppearOnce(t *testing.T) {
 }
 
 func TestTheApplicationRowNamesItsProcesses(t *testing.T) {
-	// The report: a program showed no process of its own. It has several,
-	// and the row says which.
+	// A program shows the processes it runs, named under its row.
 	h := newHarness(t, nil)
 	h.app.Model.Apply(desktop.ProcessesLoadedEvent{
 		Gen: 1,
@@ -323,7 +320,7 @@ func TestTheApplicationRowNamesItsProcesses(t *testing.T) {
 }
 
 func TestTheDetailsPanelCloses(t *testing.T) {
-	// The report: once opened, the inspector could not be closed.
+	// The inspector opens and closes.
 	h := newHarness(t, nil)
 	h.app.Model.SetTab(desktop.TabProcesses)
 	h.app.Model.Apply(desktop.ProcessesLoadedEvent{
@@ -352,8 +349,8 @@ func TestTheDetailsPanelCloses(t *testing.T) {
 }
 
 func TestTheGroupActionNamesWhatItDoes(t *testing.T) {
-	// The report: a button reading "All" beside an application looked like a
-	// filter. The action says what it does to the processes.
+	// The group action says what it does to the processes: a button reading
+	// "All" beside an application would read as a filter.
 	s := newHarness(t, nil).app.strings
 	if s.Kill.ConfirmAllShort == "All" {
 		t.Error("the group action is still labelled \"All\"")
@@ -364,10 +361,9 @@ func TestTheGroupActionNamesWhatItDoes(t *testing.T) {
 }
 
 func TestTheGroupResultReadsAsASentence(t *testing.T) {
-	// The result used to be "%s: %d %s" with the column header "Process",
-	// and the refusal sentence pasted after a count: "Chrome: 3 Process · 1
-	// That process belongs to another user." The counts now have their own
-	// words, and the result stays a sentence in both languages.
+	// The counts have their own words and the result stays a sentence in
+	// both languages: a count and a refusal pasted into one template would
+	// read as "Chrome: 3 Process · 1 That process belongs to another user."
 	h := newHarness(t, nil)
 	got := h.app.groupResult("Chrome", 2, 1, 1)
 	for _, want := range []string{"Chrome", "2 exited", "1 refused", "1 failed"} {

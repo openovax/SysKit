@@ -10,11 +10,10 @@ import (
 )
 
 func TestOverviewRanksDiskAppsByTheirCumulativeTotals(t *testing.T) {
-	// The report: the Overview's disk card showed five idle processes with
-	// 0 B/s. A rate needs an earlier sample, and the window is opened once
-	// with auto-refresh off, so the first (and only) collection has none.
-	// The card now ranks the cumulative bytes the platform reports, which
-	// are correct on the first scan, and it ranks them per application.
+	// A rate needs an earlier sample, and a window opened once with
+	// auto-refresh off has none. The disk card ranks the cumulative bytes
+	// the platform reports, which are correct on the first scan, and it
+	// ranks them per application.
 	source := &fakeProcessProvider{items: []domain.Process{
 		{PID: 10, Name: "reader", DiskReadBytes: 4 << 20},
 		{PID: 20, Name: "writer", DiskWriteBytes: 3 << 20},
@@ -108,11 +107,9 @@ func TestOverviewGroupsBundlessProcessesByExecutable(t *testing.T) {
 }
 
 func TestOverviewRanksCPUAndMemoryApplicationsNotProcesses(t *testing.T) {
-	// The report: the overview's CPU and memory cards listed processes, so
-	// one browser filled four of five lines with its renderers, while the
-	// disk and network cards beside them answered "which application". All
-	// four cards now sum an application's processes into one line, with the
-	// count of processes the total covers.
+	// All four cards answer "which application": a browser is one line, not
+	// one line per renderer, and the line says how many processes the total
+	// covers.
 	source := &fakeProcessProvider{items: []domain.Process{
 		{PID: 10, Name: "Google Chrome", CPUPercent: 40, MemoryRSS: 300 << 20},
 		{PID: 11, Name: "Google Chrome Helper (Renderer)", CPUPercent: 30, MemoryRSS: 700 << 20,

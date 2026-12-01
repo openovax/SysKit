@@ -59,7 +59,7 @@ func TestParseLaunchAPIDOpensTheHandlesPage(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseLaunch: %v", err)
 	}
-	// The handle question lives on the merged files page now.
+	// The handle question lives on the files page.
 	if launch.Page != desktop.TabFiles || launch.PID != "1234" {
 		t.Errorf("launch %+v, want the files page on PID 1234", launch)
 	}

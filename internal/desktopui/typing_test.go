@@ -93,6 +93,14 @@ func TestTypingAPathReachesTheFileQuestion(t *testing.T) {
 	if got := h.app.filePath; got != "/tmp/example.log" {
 		t.Fatalf("the field holds %q, want what was typed", got)
 	}
+	// Typing is not asking: the model holds no question yet, so the
+	// periodic refresh collects nothing for a half-typed path.
+	if got := h.app.Model.FileQuery().Path; got != "" {
+		t.Fatalf("typing wrote %q into the question before it was asked", got)
+	}
+	if _, _, calls := h.system.fileScan(); calls != 0 {
+		t.Errorf("%d scans for a path nobody asked about, want none", calls)
+	}
 	// Asking then collects exactly that path.
 	h.tester.Click("Find")
 	h.settle(t)
@@ -128,9 +136,8 @@ func TestTypingAPIDReachesTheProcessQuestion(t *testing.T) {
 }
 
 func TestTheHandleModeHeaderDescribesTheHandleTable(t *testing.T) {
-	// The review found this: the merged page's heading read the file section
-	// while the handle table was on screen, so a loaded handle list showed
-	// "Not loaded" above its own rows.
+	// The heading reads the section on screen: with the handle table shown,
+	// a loaded handle list must not read "Not loaded" above its own rows.
 	h := newHarness(t, nil)
 	h.app.Model.SetTab(desktop.TabFiles)
 	h.app.fileMode = fileModeHandle

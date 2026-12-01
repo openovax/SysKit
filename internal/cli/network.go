@@ -34,7 +34,7 @@ func newNetworkConnectionsCommand(container *app.Container, options *globalOptio
 			defer cancel()
 			result, err := container.Network.ListConnections(ctx)
 			if err != nil {
-				return err
+				return newCollectionError(err)
 			}
 			result.Data = service.FilterConnections(result.Data, service.ParseQuery(query))
 			return writeList(command, result, renderConnectionList, export.Spec[domain.Connection]{Columns: connectionColumns})

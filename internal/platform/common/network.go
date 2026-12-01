@@ -2,6 +2,7 @@ package common
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"strings"
 	"sync"
@@ -217,8 +218,13 @@ func (s *connectionSnapshot) read(ctx context.Context, source connectionSource) 
 		stats, err := source.ConnectionsWithContext(ctx, "inet")
 
 		s.mu.Lock()
-		s.at = time.Now()
-		s.stats, s.err = stats, err
+		// A canceled or timed-out read says nothing about the machine, and
+		// caching its error would serve it to the next caller, whose own
+		// question is still worth asking.
+		if !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+			s.at = time.Now()
+			s.stats, s.err = stats, err
+		}
 		s.wait = nil
 		s.mu.Unlock()
 		close(wait)

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/openovax/syskit/internal/domain"
 )
@@ -65,7 +66,7 @@ func newTerminatorForTest(processes ...domain.Process) (*Terminator, *terminateS
 func TestTerminateAsksPolitelyFirst(t *testing.T) {
 	terminator, system := newTerminatorForTest(domain.Process{PID: 42, Name: "node", Username: "dev"})
 
-	result, err := terminator.Terminate(context.Background(), 42, domain.TerminateAsk)
+	result, err := terminator.Terminate(context.Background(), 42, time.Time{}, domain.TerminateAsk)
 	if err != nil {
 		t.Fatalf("Terminate: %v", err)
 	}
@@ -77,10 +78,43 @@ func TestTerminateAsksPolitelyFirst(t *testing.T) {
 	}
 }
 
+func TestTerminateRefusesAProcessThatTookItsPIDsPlace(t *testing.T) {
+	// A PID the system reused names another program: the one the person
+	// confirmed is gone, and ending its successor would answer a question
+	// nobody asked.
+	started := time.Date(2026, time.April, 1, 9, 0, 0, 0, time.UTC)
+	terminator, system := newTerminatorForTest(domain.Process{
+		PID: 42, Name: "node", Username: "dev",
+		StartTime: started.Add(time.Minute),
+	})
+
+	_, err := terminator.Terminate(context.Background(), 42, started, domain.TerminateAsk)
+	if !errors.Is(err, domain.ErrProcessNotFound) {
+		t.Fatalf("err = %v, want a refusal: the confirmed process is gone", err)
+	}
+	if system.calls != 0 {
+		t.Errorf("%d signals sent, want none: another program holds the PID now", system.calls)
+	}
+}
+
+func TestTerminateAcceptsTheConfirmedProcess(t *testing.T) {
+	started := time.Date(2026, time.April, 1, 9, 0, 0, 0, time.UTC)
+	terminator, system := newTerminatorForTest(domain.Process{
+		PID: 42, Name: "node", Username: "dev", StartTime: started,
+	})
+
+	if _, err := terminator.Terminate(context.Background(), 42, started, domain.TerminateAsk); err != nil {
+		t.Fatalf("Terminate: %v", err)
+	}
+	if len(system.signalled) != 1 {
+		t.Errorf("signalled %v, want one polite request", system.signalled)
+	}
+}
+
 func TestTerminateRefusesAnotherUsersProcess(t *testing.T) {
 	terminator, system := newTerminatorForTest(domain.Process{PID: 42, Name: "launchd", Username: "root"})
 
-	_, err := terminator.Terminate(context.Background(), 42, domain.TerminateForce)
+	_, err := terminator.Terminate(context.Background(), 42, time.Time{}, domain.TerminateForce)
 	if !errors.Is(err, domain.ErrNotOwned) {
 		t.Fatalf("err = %v, want a refusal", err)
 	}
@@ -94,7 +128,7 @@ func TestTerminateRefusesAProcessWhoseOwnerIsUnknown(t *testing.T) {
 	// proven. Treating that as permission would make the rule mean nothing.
 	terminator, system := newTerminatorForTest(domain.Process{PID: 42, Name: "mystery", Username: ""})
 
-	_, err := terminator.Terminate(context.Background(), 42, domain.TerminateAsk)
+	_, err := terminator.Terminate(context.Background(), 42, time.Time{}, domain.TerminateAsk)
 	if !errors.Is(err, domain.ErrNotOwned) {
 		t.Fatalf("err = %v, want a refusal for an unknown owner", err)
 	}
@@ -107,7 +141,7 @@ func TestTerminateRefusesItself(t *testing.T) {
 	self := int32(os.Getpid())
 	terminator, system := newTerminatorForTest(domain.Process{PID: self, Name: "SysKit", Username: "dev"})
 
-	_, err := terminator.Terminate(context.Background(), self, domain.TerminateAsk)
+	_, err := terminator.Terminate(context.Background(), self, time.Time{}, domain.TerminateAsk)
 	if !errors.Is(err, ErrTerminatingSelf) {
 		t.Fatalf("err = %v, want a refusal to end this process", err)
 	}
@@ -119,7 +153,7 @@ func TestTerminateRefusesItself(t *testing.T) {
 func TestTerminateRefusesAnInvalidPID(t *testing.T) {
 	terminator, system := newTerminatorForTest()
 	for _, pid := range []int32{0, -1} {
-		if _, err := terminator.Terminate(context.Background(), pid, domain.TerminateAsk); err == nil {
+		if _, err := terminator.Terminate(context.Background(), pid, time.Time{}, domain.TerminateAsk); err == nil {
 			t.Errorf("PID %d was accepted", pid)
 		}
 	}
@@ -130,7 +164,7 @@ func TestTerminateRefusesAnInvalidPID(t *testing.T) {
 
 func TestTerminateReportsAProcessThatIsGone(t *testing.T) {
 	terminator, _ := newTerminatorForTest()
-	_, err := terminator.Terminate(context.Background(), 999, domain.TerminateAsk)
+	_, err := terminator.Terminate(context.Background(), 999, time.Time{}, domain.TerminateAsk)
 	if !errors.Is(err, domain.ErrProcessNotFound) {
 		t.Errorf("err = %v, want not found", err)
 	}
@@ -140,7 +174,7 @@ func TestTerminateReportsThePlatformsRefusal(t *testing.T) {
 	terminator, system := newTerminatorForTest(domain.Process{PID: 42, Name: "node", Username: "dev"})
 	system.signalErr = domain.ErrUnsupportedTermination
 
-	_, err := terminator.Terminate(context.Background(), 42, domain.TerminateAsk)
+	_, err := terminator.Terminate(context.Background(), 42, time.Time{}, domain.TerminateAsk)
 	if !errors.Is(err, domain.ErrUnsupportedTermination) {
 		t.Errorf("err = %v, want the platform's refusal passed through", err)
 	}
@@ -151,7 +185,7 @@ func TestTerminateStopsWhenTheCallerGivesUp(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, err := terminator.Terminate(ctx, 42, domain.TerminateAsk)
+	_, err := terminator.Terminate(ctx, 42, time.Time{}, domain.TerminateAsk)
 	if !errors.Is(err, context.Canceled) {
 		t.Errorf("err = %v, want cancellation", err)
 	}

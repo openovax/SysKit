@@ -22,7 +22,7 @@ import (
 )
 
 // testFilePath is a file that exists for the life of the test binary:
-// file owners now stats its path before scanning, and a path that does not
+// file owners stats its path before scanning, and a path that does not
 // exist is a usage error.
 var testFilePath string
 
@@ -51,6 +51,7 @@ type fakeSystem struct {
 	networkUsage   []domain.ProcessNetworkUsage
 	listErr        error
 	getErr         error
+	connectionsErr error
 	portsErr       error
 	fileErr        error
 	processFileErr error
@@ -144,7 +145,7 @@ func (s *fakeSystem) ListPorts(ctx context.Context) ([]domain.Port, error) {
 
 func (s *fakeSystem) ListConnections(context.Context) ([]domain.Connection, error) {
 	s.connectionCalls++
-	return append([]domain.Connection(nil), s.connections...), nil
+	return append([]domain.Connection(nil), s.connections...), s.connectionsErr
 }
 
 func (s *fakeSystem) FindFileOwners(ctx context.Context, path string) ([]domain.FileOwner, error) {
@@ -1394,8 +1395,9 @@ func TestProcessTableShowsUnknownForWithheldMetrics(t *testing.T) {
 }
 
 func TestAMistypedGroupCommandIsAnError(t *testing.T) {
-	// A group with nothing to do used to answer a typo with its help page
-	// and exit 0, which a script reads as the command having run.
+	// A group with nothing to do answers a typo with an error, not with
+	// its help page and exit 0, which a script would read as the command
+	// having run.
 	for _, group := range []string{"process", "network", "file", "handle"} {
 		stdout, _, err := executeCommand(t, group, "bogus")
 		if err == nil {
@@ -1415,5 +1417,34 @@ func TestAMistypedGroupCommandIsAnError(t *testing.T) {
 		if !strings.Contains(stdout, group) {
 			t.Errorf("syskit %s prints no help: %q", group, stdout)
 		}
+	}
+}
+
+// A collection that fails exits 6, whichever list was asked for: a script
+// reads that code as "the scan failed", and must not see it as the usage
+// error that exits 1.
+func TestListCommandsReportAFailedCollectionAsExitSix(t *testing.T) {
+	serviceErr := errors.New("scan failed")
+	cases := []struct {
+		name   string
+		system *fakeSystem
+		args   []string
+	}{
+		{"process list", &fakeSystem{listErr: serviceErr}, []string{"process", "list"}},
+		{"process search", &fakeSystem{listErr: serviceErr}, []string{"process", "search", "node"}},
+		{"process info", &fakeSystem{getErr: serviceErr, processes: []domain.Process{{PID: 10}}}, []string{"process", "info", "10"}},
+		{"port list", &fakeSystem{portsErr: serviceErr}, []string{"port", "list"}},
+		{"connections", &fakeSystem{connectionsErr: serviceErr}, []string{"network", "connections"}},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			_, _, err := executeWithSystem(t, tt.system, Options{Version: "test"}, tt.args...)
+			if err == nil {
+				t.Fatal("want the failed collection reported")
+			}
+			if code := ExitCode(err); code != 6 {
+				t.Fatalf("exit code = %d, want 6: %v", code, err)
+			}
+		})
 	}
 }

@@ -28,9 +28,9 @@ func newProcessSource() processSource {
 // snapshot: a process's name, parent and thread count come from that one
 // table, where gopsutil answers each from a snapshot of its own. Its parent
 // read costs a full enumeration per process, and its name read goes through
-// the executable, which the system refuses for a protected process: that is
-// why every protected row used to read "pid-N". The counters still come from
-// gopsutil, one process at a time.
+// the executable, which the system refuses for a protected process: a row
+// from those reads alone names such a process "pid-N". The counters still
+// come from gopsutil, one process at a time.
 type windowsProcessSource struct {
 	gopsutilProcessSource
 }

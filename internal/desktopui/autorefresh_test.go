@@ -88,10 +88,10 @@ func TestLiveRefreshSkipsACollectionStillInFlight(t *testing.T) {
 }
 
 // A refresh over rows already shown keeps the section ready and marks it
-// refreshing, not loading. The tick used to read that as "not collecting" and
-// start a new scan, which superseded and cancelled the one in flight; on a
-// platform whose scan outlasts the period that cancelled scan was the only
-// one there would ever be, and the table froze on its first collection.
+// refreshing, not loading, so the state alone cannot say whether a scan
+// runs. The tick reads both marks as in flight: starting a second scan
+// would supersede the one still running, and on a platform whose scan
+// outlasts the period that is a scan that never finishes.
 func TestLiveRefreshSkipsARefreshStillInFlight(t *testing.T) {
 	h := newHarness(t, nil)
 	h.app.Model.SetTab(desktop.TabProcesses)
@@ -113,10 +113,9 @@ func TestLiveRefreshSkipsARefreshStillInFlight(t *testing.T) {
 	}
 }
 
-// TestFramesDoNotCollect is the report: moving the pointer across the window
-// draws frames, and those frames used to collect. Only the clock collects
-// now, so a page that is being looked at is not scanned faster when the
-// pointer moves.
+// Only the clock collects: moving the pointer across the window draws
+// frames, and frames collect nothing, so a page being looked at is not
+// scanned faster when the pointer moves.
 func TestFramesDoNotCollect(t *testing.T) {
 	h := newHarness(t, nil)
 	h.app.Model.SetTab(desktop.TabProcesses)

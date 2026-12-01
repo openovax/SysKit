@@ -160,14 +160,16 @@ func (c *Controller) CancelAll() {
 }
 
 // supersedeLocked starts a new generation for a kind and cancels the
-// collection that was running. The caller holds the lock.
-func (c *Controller) supersedeLocked(kind Kind) uint64 {
-	if cancel, ok := c.cancel[kind]; ok {
+// collection that was running, reporting whether there was one. The
+// caller holds the lock.
+func (c *Controller) supersedeLocked(kind Kind) (uint64, bool) {
+	cancel, running := c.cancel[kind]
+	if running {
 		cancel()
 		delete(c.cancel, kind)
 	}
 	c.generation[kind]++
-	return c.generation[kind]
+	return c.generation[kind], running
 }
 
 // current reports whether a generation is still the newest for its kind,
@@ -198,15 +200,15 @@ func (c *Controller) refresh(parent context.Context, kind Kind, file FileQuery, 
 	}
 
 	c.mu.Lock()
-	generation := c.supersedeLocked(kind)
+	generation, _ := c.supersedeLocked(kind)
 	// The ports collection reads the process list to name the port owners,
 	// so it supersedes the processes section too: the summary it carries is
 	// the newest answer, and an older full read of the page must not land
 	// after it. The generation orders that answer against the section's own
 	// collections.
-	processesGeneration := uint64(0)
+	processesGeneration, processesRunning := uint64(0), false
 	if kind == KindPorts {
-		processesGeneration = c.supersedeLocked(KindProcesses)
+		processesGeneration, processesRunning = c.supersedeLocked(KindProcesses)
 	}
 	timeout := c.timeout
 	ctx, cancel := context.WithTimeout(parent, timeout)
@@ -214,6 +216,12 @@ func (c *Controller) refresh(parent context.Context, kind Kind, file FileQuery, 
 	c.mu.Unlock()
 
 	c.publish(StartedEvent{What: kind, Gen: generation})
+	if processesRunning {
+		// The processes collection this read replaces is withdrawn, and a
+		// superseded worker publishes nothing: saying so on its behalf is
+		// what lets the page stop waiting for an answer that will not come.
+		c.publish(CancelledEvent{What: KindProcesses, Gen: processesGeneration})
+	}
 
 	go func() {
 		defer c.finish(kind, generation)

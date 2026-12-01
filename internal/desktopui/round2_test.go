@@ -8,9 +8,9 @@ import (
 	"github.com/openovax/syskit/internal/domain"
 )
 
-// The reports from using the window: a dialog drawn below the page, a
-// loading state that flickered, a parent row that did not collapse, and two
-// port groupings that said the same thing twice.
+// What the window holds to: a dialog above the page, one steady loading
+// state, a parent row that folds, and port groupings that each say one
+// thing.
 
 func portPageHarness(t *testing.T) *harness {
 	t.Helper()
@@ -35,9 +35,9 @@ func portPageHarness(t *testing.T) *harness {
 }
 
 func TestADialogIsNotPartOfThePageLayout(t *testing.T) {
-	// The report: the confirmation appeared below the content. It used to
-	// be an ordinary column appended to the page, which put it at the end
-	// of the scroll; a modal is its own layer.
+	// A confirmation is a modal, its own layer above the page: an ordinary
+	// column would sit at the end of the page's flow, below the content it
+	// asks about.
 	h := newHarness(t, nil)
 	h.app.Model.SetTab(desktop.TabProcesses)
 	h.app.Model.Apply(desktop.ProcessesLoadedEvent{
@@ -79,9 +79,9 @@ func TestClosingADialogWithEscapeCancelsIt(t *testing.T) {
 }
 
 func TestARefreshKeepsTheTableInsteadOfBlankngIt(t *testing.T) {
-	// The report: "loading shows whenever the mouse moves". A section that
-	// holds rows stays ready while it collects again, and the header shows
-	// a small spinner.
+	// A section that holds rows stays ready while it collects again, and
+	// the header shows a small spinner: a pointer moving across the window
+	// does not put the page into loading.
 	h := newHarness(t, nil)
 	h.click(t, "Processes")
 	h.settle(t)
@@ -150,8 +150,9 @@ func TestThePortPageHasOneTreeNotTwoGroupings(t *testing.T) {
 }
 
 func TestPortTreeLeavesReadAsAddressesAndProcessesAsNames(t *testing.T) {
-	// The report: every child read "All interfaces". The tree was missing
-	// the process level, so the address was all a row had to say.
+	// The tree has a process level: a port row reads its address and the
+	// process under it reads its name, rather than every child reading
+	// "All interfaces".
 	h := portPageHarness(t)
 	openAllGroups(h, buildTreeFor(h))
 	h.tester.Frame()
@@ -172,8 +173,8 @@ func TestPortTreeLeavesReadAsAddressesAndProcessesAsNames(t *testing.T) {
 }
 
 func TestAFinishedActionReportsThroughAToast(t *testing.T) {
-	// The report: "xxx pid exited" was inlined into the page. A message
-	// about what just happened belongs in a transient notice.
+	// A message about what just happened belongs in a transient notice, not
+	// inlined into the page.
 	h := newHarness(t, nil)
 	h.app.showToast("node (PID 1) exited")
 	h.tester.Frame()

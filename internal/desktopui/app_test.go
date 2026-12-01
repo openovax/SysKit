@@ -46,6 +46,9 @@ type fakeSystem struct {
 
 	released   []releaseCall
 	releaseErr error
+
+	hostsData []byte
+	hostsErr  error
 }
 
 // releaseCall is one CloseFileHandle the fake recorded.
@@ -93,6 +96,14 @@ func (s *fakeSystem) GetProcess(_ context.Context, pid int32) (*domain.Process, 
 }
 
 func (s *fakeSystem) KillProcess(context.Context, int32) error { return domain.ErrUnsupported }
+
+func (s *fakeSystem) HostsPath() string { return `C:\Windows\System32\drivers\etc\hosts` }
+
+func (s *fakeSystem) ReadHosts(context.Context) ([]byte, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]byte(nil), s.hostsData...), s.hostsErr
+}
 
 func (s *fakeSystem) TerminateProcess(_ context.Context, pid int32, kind domain.TerminationKind) error {
 	s.mu.Lock()

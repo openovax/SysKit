@@ -17,5 +17,6 @@ func newSystem() ports.System {
 		HandleProvider:  resources,
 		networkStats:    common.NewNetworkStatsProvider(),
 		networkUsage:    common.NewProcessNetworkUsageProvider(),
+		hosts:           common.NewHostsProvider(),
 	}
 }

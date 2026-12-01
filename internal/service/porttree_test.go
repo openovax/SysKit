@@ -195,10 +195,9 @@ func rootByLabel(t *testing.T, nodes []PortNode, label string) PortNode {
 }
 
 func TestAnApplicationShowsEveryProcessItRuns(t *testing.T) {
-	// The report: the process page lists nineteen Chrome processes, the port
-	// page one. Only one of them holds a socket; a page about what an
-	// application occupies has to say what it runs, not only what it
-	// listens on.
+	// Only one Chrome process holds a socket, while the process page lists
+	// nineteen: a page about what an application occupies says what it
+	// runs, not only what it listens on.
 	processes := []domain.Process{
 		{PID: 527, Name: "Google Chrome", Executable: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"},
 		{PID: 1939, Name: "Google Chrome Helper", Executable: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome Helper"},

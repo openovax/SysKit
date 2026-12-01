@@ -341,9 +341,8 @@ func (p *ProcessProvider) readProcess(ctx context.Context, pid int32, totalMemor
 	// the scan is partial: the table is short a row. A single optional field
 	// of a process that was read is not: on macOS the system refuses the
 	// command line and the executable of its own protected processes while
-	// their PID, memory, CPU and name are perfectly readable. Counting those
-	// as partial made every page of this app report "partial" on every scan,
-	// which is the report that the pages never show complete data.
+	// their PID, memory, CPU and name are perfectly readable. Counting that
+	// as partial would make every page report "partial" on every scan.
 	var catastrophic []error
 	// metricsUnknown is set when one of the counters this row displays
 	// could not be read, so that a renderer shows "unknown" rather than a

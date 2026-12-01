@@ -10,10 +10,10 @@ import (
 
 // One snapshot must name every process it lists, and with the snapshot's
 // parent. gopsutil names a process by opening its executable, which the
-// system refuses for a protected one, so those rows used to read "pid-N";
-// and it answers the parent with a full table enumeration per process, which
-// was most of the scan's cost. The table built here has to agree with the one
-// snapshot on both fields for every process the snapshot named.
+// system refuses for a protected one, so a row read that way names it
+// "pid-N"; and it answers the parent with a full table enumeration per
+// process, which is most of a scan's cost. The table built here has to agree
+// with the one snapshot on both fields for every process the snapshot named.
 func TestWindowsSnapshotNamesEveryProcess(t *testing.T) {
 	entries, err := snapshotProcesses()
 	if err != nil {

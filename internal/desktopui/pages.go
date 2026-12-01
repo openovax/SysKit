@@ -293,10 +293,10 @@ func formatRate(bytes float64) string {
 
 // statCard is one card of the summary row.
 //
-// Every card is the same height, detail line or not: the report was that
-// they were uneven, because a card grew with its detail and its neighbours
-// did not. A fixed height and a fixed number of lines keep the row even, and
-// an empty detail is drawn as an empty line rather than left out.
+// Every card is the same height, detail line or not: a card that grew with
+// its detail would leave its neighbours uneven. A fixed height and a fixed
+// number of lines keep the row even, and an empty detail is drawn as an
+// empty line rather than left out.
 func (a *App) statCard(c *ui.Context, p palette, title, value, detail string) {
 	ui.Column(c).Grow(1).Basis(0).Height(statCardHeight).
 		Padding(metrics.CardPadding).Gap(2).Justify(ui.Center).
@@ -423,8 +423,8 @@ func (a *App) processesPage(c *ui.Context, p palette) {
 			ui.Text(c, s.ProcessStateName(rows[row].Process.Status)).SingleLine()
 		})
 	}
-	// Ending a process is the action a process page is opened for half the
-	// time; the details panel had it, the table did not.
+	// Ending a process is the action the page is opened for half the time,
+	// so every row carries it.
 	add(ui.TableColumn{Title: s.Tables.Actions, ID: "actions", Width: 88, Fixed: true}, func(row int) {
 		if ui.Button(c, s.Details.Kill).FontSize(11).Radius(6).
 			Description(s.Details.KillHint).Clicked() {
@@ -703,9 +703,9 @@ func (a *App) portsPage(c *ui.Context, p palette) {
 	// socket; grouping by process alone repeated the program's name on
 	// every row. There is no reason to choose between them.
 	// The tree is derived from the ports and processes, which change only
-	// when a collection lands or the search does. It is built then and kept;
-	// building it in every frame made the outline walk every row again for
-	// each pointer move, which is what the page cost.
+	// when a collection lands or the search does. It is built then and
+	// kept: rebuilding it in every frame would walk every row again for
+	// each pointer move.
 	processes := a.Model.Processes().Rows
 	search := a.Model.Search()
 	if a.portTreeCache.stale(ports, processes, search) {
@@ -1040,9 +1040,8 @@ func (a *App) networkPage(c *ui.Context, p palette) {
 func (a *App) filesPage(c *ui.Context, p palette) {
 	s := a.strings
 	// One page answers three questions about what processes hold: who owns a
-	// path, which files a process has open, and which handles it holds. They
-	// were two pages and two tables; the switch says which answer is asked
-	// for, and the table below shows it.
+	// path, which files a process has open, and which handles it holds. The
+	// switch says which answer is asked for, and the table below shows it.
 	card(c, p, func() {
 		segmented(c, p, &a.fileMode, s.Pages.Files,
 			s.Files.ByPath, s.Files.ByProcess, s.Files.ByHandle)
@@ -1365,8 +1364,8 @@ func (a *App) applyTableSort(kind desktop.Kind, asked ui.SortOrder, current desk
 	case desktop.KindProcesses:
 		a.Model.SortProcesses(asked.Column)
 		// The rows are in a new order, so the head of that order is what a
-		// person asked to see. Left where the header was clicked, the table
-		// stayed at a scroll offset that now pointed into the middle.
+		// person asked to see. Left alone, the table sits at a scroll offset
+		// that points into the middle.
 		if a.viewAsTree {
 			a.processesTree.List.ScrollTo(0, ui.Start)
 		} else {

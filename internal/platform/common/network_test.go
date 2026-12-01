@@ -274,3 +274,33 @@ func TestNetworkAdapterPropagatesSourceErrors(t *testing.T) {
 		}
 	}
 }
+
+// A read canceled by its caller says nothing about the machine, and it is
+// not the next caller's answer: the snapshot keeps only reads that say
+// something, so a refresh after a withdrawn one asks its own question
+// rather than failing with that caller's cancellation.
+func TestConnectionSnapshotDoesNotServeACancelledRead(t *testing.T) {
+	var calls int
+	source := connectionSourceFunc(func(context.Context, string) ([]gnet.ConnectionStat, error) {
+		calls++
+		if calls == 1 {
+			return nil, context.Canceled
+		}
+		return []gnet.ConnectionStat{{Pid: 1}}, nil
+	})
+	var snapshot connectionSnapshot
+
+	if _, err := snapshot.read(context.Background(), source); !errors.Is(err, context.Canceled) {
+		t.Fatalf("first read: err = %v, want the cancellation", err)
+	}
+	stats, err := snapshot.read(context.Background(), source)
+	if err != nil {
+		t.Fatalf("second read: %v", err)
+	}
+	if len(stats) != 1 {
+		t.Fatalf("%d stats, want the machine's answer", len(stats))
+	}
+	if calls != 2 {
+		t.Errorf("%d enumerations, want 2: a canceled read is not cached", calls)
+	}
+}

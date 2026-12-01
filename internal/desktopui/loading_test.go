@@ -114,8 +114,9 @@ func TestAnEmptySearchExplainsItselfInTheReadersWords(t *testing.T) {
 }
 
 func TestALoadingTableShowsPlaceholderRowsNotAnEmptyState(t *testing.T) {
-	// The report that produced this test: a page said both "loading" and
-	// "nothing collected yet", which reads as a contradiction.
+	// A page says one thing at a time: while it loads it shows placeholder
+	// rows, not "nothing collected yet", which would read as a
+	// contradiction.
 	h := newHarness(t, nil)
 	h.app.Model.SetTab(desktop.TabPorts)
 	h.app.Model.Apply(desktop.StartedEvent{What: desktop.KindPorts, Gen: 1})

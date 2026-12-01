@@ -24,7 +24,7 @@ func newOverviewCommand(container *app.Container, options *globalOptions) *cobra
 			defer cancel()
 			result, err := container.Overview.Overview(ctx)
 			if err != nil {
-				return err
+				return newCollectionError(err)
 			}
 			return writeResult(command, result, renderOverview)
 		},

@@ -13,11 +13,9 @@ import (
 	"github.com/openovax/syskit/internal/i18n"
 )
 
-// The report: a click on a process value showed only a tip card, and the
-// details of the process could not be read. A value in a table is plain
-// text now, so a click selects its row and the details panel opens; a value
-// longer than its column shows itself as the framework's hover tip, which
-// asks for no click at all.
+// A value in a table is plain text, so a click selects its row and the
+// details panel opens; a value longer than its column shows itself as the
+// framework's hover tip, which asks for no click at all.
 
 const testCmdline = "node /Users/dev/src/api/server.js --port 3000 --inspect"
 

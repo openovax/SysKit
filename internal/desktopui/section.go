@@ -8,16 +8,11 @@ import (
 
 // What each page is, in one place.
 //
-// The view used to answer "which section does this page show" with its own
-// switch in eleven places: the heading's state, the count, the refresh, the
-// export, the skeleton. Every new page, and every page that shows one of two
-// sections as the merged Files page does, had to be edited in all of them,
-// and one of them was always missed — the merged page's heading reported the
-// file section while the handle table was on screen, which read as "not
-// loaded" above rows the person could see.
-//
-// A page now answers once: its section, as a view of the model. Everything
-// that needs the state or the rows goes through it.
+// A page answers "which section do I show" once, with its section as a view
+// of the model: the heading's state, the count, the refresh, the export and
+// the skeleton all read it. A page that shows one of two sections, as the
+// Files page does, is the reason: a second switch per consumer drifts, and
+// one of them ends up reporting a section that is not on screen.
 
 // sectionView is one section's state, as a page reads it.
 type sectionView struct {
@@ -78,6 +73,11 @@ func (a *App) section() sectionView {
 			Rows: len(a.Model.FileRows()), State: s.State, Err: s.Err,
 			CollectedAt: s.CollectedAt, Complete: s.Complete,
 			Warnings: s.Warnings, Loaded: s.Loaded,
+		}
+	case desktop.TabHosts:
+		return sectionView{
+			Rows: len(a.hostsDrafts), State: a.hostsState, Err: a.hostsErr,
+			CollectedAt: a.hostsAt, Complete: true, Loaded: a.hostsLoaded,
 		}
 	default:
 		// Settings inspects nothing.

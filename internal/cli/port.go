@@ -89,7 +89,7 @@ func listPorts(command *cobra.Command, container *app.Container, options *global
 	defer cancel()
 	result, err := container.Network.ListPorts(ctx)
 	if err != nil {
-		return err
+		return newCollectionError(err)
 	}
 	result.Data = service.FilterPorts(result.Data, filter)
 	if query != nil {

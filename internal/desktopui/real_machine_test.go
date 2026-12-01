@@ -273,21 +273,17 @@ func TestRealMachineDrive(t *testing.T) {
 		t.Errorf("theme after Light = %q", got)
 	}
 
-	// Updates say what this build can honestly say.
+	// Updates are the updater plugin's window: the page's button asks the
+	// app for one, and a harness without the plugin records the ask.
+	asked := 0
+	h.app.CheckUpdates = func() { asked++ }
 	if err := h.tester.Click("Check for updates"); err != nil {
 		t.Fatalf("click Check for updates: %v", err)
 	}
 	h.tester.Frame()
-	if !h.app.updates.open {
-		t.Fatal("Check for updates opened nothing")
+	if asked != 1 {
+		t.Errorf("the button asked %d times, want once", asked)
 	}
-	if !strings.Contains(strings.Join(h.texts(), " "), "No update source") {
-		t.Errorf("the update dialog does not explain itself: %v", h.texts())
-	}
-	if err := h.tester.Click("Close"); err != nil {
-		t.Fatalf("close the update dialog: %v", err)
-	}
-	h.tester.Frame()
 
 	// --- language ------------------------------------------------------
 	h.app.ApplySettings(config.Config{Language: "zh-Hans"})

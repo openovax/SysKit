@@ -4,6 +4,7 @@ import (
 	"log"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/plugins/updater"
 
 	"github.com/openovax/syskit/internal/config"
 	"github.com/openovax/syskit/internal/desktop"
@@ -20,14 +21,12 @@ func trayIcon() []byte { return mark(32, false, imageBlack) }
 // bar; the menu is a menu rather than a flyout window, because the actions
 // are few and a click on one should not have to open a window first.
 func newTray(window *structWindow, view *desktopui.App, settings config.Config) *mygo.Tray {
-	// The card is made before the tray, because the menu holds its click.
-	card := &updateCardWindow{view: view}
 	tray, err := mygo.NewTray(mygo.TrayOptions{
 		ID:             "main",
 		Icon:           trayIcon(),
 		IconIsTemplate: true,
 		ToolTip:        "SysKit",
-		Menu:           trayMenu(window, view, settings, card),
+		Menu:           trayMenu(window, view, settings),
 	})
 	if err != nil {
 		// A missing tray is not a reason to refuse to run: the window
@@ -35,24 +34,19 @@ func newTray(window *structWindow, view *desktopui.App, settings config.Config) 
 		log.Printf("syskit: tray unavailable: %v", err)
 		return nil
 	}
-	card.tray = tray
-	view.OnUpdatesChanged = card.repaint
-	view.OnUpdateCardClose = card.close
 	tray.OnClick(func() {
 		window.show(view, settings)
 	})
 	// The settings page applies a language at once, and the tray's labels
 	// sit outside the window, where the redraw that follows does not reach.
-	// The card, when it is open, sits outside it too.
 	view.OnLanguageChange = func() {
-		tray.SetMenu(trayMenu(window, view, settings, card))
-		card.repaint()
+		tray.SetMenu(trayMenu(window, view, settings))
 	}
 	return tray
 }
 
 // trayMenu is the tray's menu in the language the interface is shown in.
-func trayMenu(window *structWindow, view *desktopui.App, settings config.Config, card *updateCardWindow) *mygo.Menu {
+func trayMenu(window *structWindow, view *desktopui.App, settings config.Config) *mygo.Menu {
 	text := i18n.For(view.Language()).Tray
 	return mygo.NewMenu([]*mygo.MenuItem{
 		{Label: text.Open, Click: func(*mygo.MenuItem, *mygo.Window) {
@@ -73,18 +67,10 @@ func trayMenu(window *structWindow, view *desktopui.App, settings config.Config,
 			})
 		}},
 		{Label: text.CheckUpdates, Click: func(*mygo.MenuItem, *mygo.Window) {
-			// The answer shows on a card in the middle of the screen, not in the
-			// window: checking from the tray should not bring the window
-			// forward or take the focus from whatever the person is doing, and with the window open it must not draw a dialog on top.
-			// The card is made after the menu's tracking ends, through the
-			// window's update: a window made inside it is the shape AppKit
-			// warns about and later crashes on.
-			window.onMainThread(view, settings, func() {
-				// The state is set before the card is made, so that the
-				// card's first frame is this check rather than the last one's.
-				view.OpenUpdatesCard()
-				card.show()
-			})
+			// The update window is a window of its own: checking from the
+			// tray neither brings the main window forward nor takes the
+			// focus from whatever the person is doing.
+			updater.CheckForUpdates()
 		}},
 		mygo.Separator(),
 		{Label: text.Quit, Accelerator: "CmdOrCtrl+Q", Click: func(*mygo.MenuItem, *mygo.Window) {

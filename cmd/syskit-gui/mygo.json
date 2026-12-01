@@ -5,5 +5,10 @@
   "version": "0.3.0",
   "copyright": "SysKit contributors",
   "icon": "icon.png",
+  "updates": {
+    "publicKey": "94IJiZxU1b9CdulRXomT1gp4vTFV7D4pOZySpIE/FMw=",
+    "github": "openovax/SysKit",
+    "changelog": "../../CHANGELOG.md"
+  },
   "out": "../../build"
 }

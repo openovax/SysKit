@@ -12,6 +12,9 @@ import (
 
 	"github.com/egoist/mygo"
 
+	"github.com/egoist/mygo/plugins/updater"
+	"github.com/egoist/mygo/plugins/updater/native"
+
 	"github.com/egoist/mygo/ui"
 
 	"github.com/openovax/syskit/internal/app"
@@ -44,6 +47,12 @@ func main() {
 	mygo.App.SetName("SysKit")
 	version = buildVersion(version, mygo.App.Version())
 	mygo.App.SetVersion(version)
+
+	// Updates are signed release archives, installed by the updater plugin
+	// in its own window: a build made by scripts/package.sh carries the
+	// public key and the feed, and a development build says it cannot
+	// update itself.
+	mygo.Use(native.Plugin)
 
 	// The command line says what to open on. A launcher that wants the
 	// Files page on one path asks for it here rather than driving the
@@ -80,6 +89,7 @@ func main() {
 	window := &structWindow{}
 	view := desktopui.New(model, nil, store)
 	view.Version = version
+	view.CheckUpdates = updater.CheckForUpdates
 	view.ApplySettings(settings)
 	view.Apply(launch)
 	view.Controller = desktop.NewController(services, func(event desktop.Event) {
@@ -155,6 +165,8 @@ func main() {
 				{Label: "Refresh", Accelerator: "CmdOrCtrl+R", Click: func(*mygo.MenuItem, *mygo.Window) {
 					window.win.Update(view.Refresh)
 				}},
+				mygo.Separator(),
+				updater.MenuItem(),
 				mygo.Separator(),
 				{Role: mygo.RoleToggleFullScreen},
 			}},

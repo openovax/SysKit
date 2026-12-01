@@ -151,9 +151,12 @@ func (a *App) aboutSection(c *ui.Context, p palette, s *i18n.Strings) {
 				caption(c, p, s.Settings.UpdatesHint)
 			})
 			button(c, p, s.Settings.CheckUpdates, func() {
-				// The answer belongs to the app, not the page: it opens a
-				// dialog rather than a banner a person can scroll past.
-				a.OpenUpdates()
+				// The answer belongs to the app, not the page: the update
+				// window opens rather than a banner a person can scroll
+				// past, and a build without it leaves the button silent.
+				if a.CheckUpdates != nil {
+					a.CheckUpdates()
+				}
 			})
 		})
 	})

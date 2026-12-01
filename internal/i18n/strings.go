@@ -318,35 +318,28 @@ type Strings struct {
 
 	// Settings is the preferences page.
 	Settings struct {
-		Title           string
-		Appearance      string
-		Theme           string
-		ThemeSystem     string
-		ThemeLight      string
-		ThemeDark       string
-		Language        string
-		LanguageHint    string
-		Data            string
-		Refresh         string
-		RefreshHint     string
-		RefreshOff      string
-		Seconds         string
-		About           string
-		Version         string
-		Platform        string
-		Build           string
-		ConfigPath      string
-		Updates         string
-		UpdatesHint     string
-		CheckUpdates    string
-		NoUpdateSource  string
-		SaveFailed      string
-		UpdateTitle     string
-		UpdateCurrent   string
-		UpdateLatest    string
-		UpdateAvailable string
-		UpdateNone      string
-		UpdateCheckHint string
+		Title        string
+		Appearance   string
+		Theme        string
+		ThemeSystem  string
+		ThemeLight   string
+		ThemeDark    string
+		Language     string
+		LanguageHint string
+		Data         string
+		Refresh      string
+		RefreshHint  string
+		RefreshOff   string
+		Seconds      string
+		About        string
+		Version      string
+		Platform     string
+		Build        string
+		ConfigPath   string
+		Updates      string
+		UpdatesHint  string
+		CheckUpdates string
+		SaveFailed   string
 	}
 
 	// Common is what several places say.
@@ -821,65 +814,51 @@ var english = Strings{
 		GroupFailed:     "%d failed",
 	},
 	Settings: struct {
-		Title           string
-		Appearance      string
-		Theme           string
-		ThemeSystem     string
-		ThemeLight      string
-		ThemeDark       string
-		Language        string
-		LanguageHint    string
-		Data            string
-		Refresh         string
-		RefreshHint     string
-		RefreshOff      string
-		Seconds         string
-		About           string
-		Version         string
-		Platform        string
-		Build           string
-		ConfigPath      string
-		Updates         string
-		UpdatesHint     string
-		CheckUpdates    string
-		NoUpdateSource  string
-		SaveFailed      string
-		UpdateTitle     string
-		UpdateCurrent   string
-		UpdateLatest    string
-		UpdateAvailable string
-		UpdateNone      string
-		UpdateCheckHint string
+		Title        string
+		Appearance   string
+		Theme        string
+		ThemeSystem  string
+		ThemeLight   string
+		ThemeDark    string
+		Language     string
+		LanguageHint string
+		Data         string
+		Refresh      string
+		RefreshHint  string
+		RefreshOff   string
+		Seconds      string
+		About        string
+		Version      string
+		Platform     string
+		Build        string
+		ConfigPath   string
+		Updates      string
+		UpdatesHint  string
+		CheckUpdates string
+		SaveFailed   string
 	}{
-		Title:           "Settings",
-		Appearance:      "Appearance",
-		Theme:           "Theme",
-		ThemeSystem:     "System",
-		ThemeLight:      "Light",
-		ThemeDark:       "Dark",
-		Language:        "Language",
-		LanguageHint:    "Applies at once, and is remembered.",
-		Data:            "Data",
-		Refresh:         "Auto-refresh every",
-		RefreshHint:     "Every two seconds by default, and paused while the window is hidden or in the background.",
-		RefreshOff:      "Off",
-		Seconds:         "%d s",
-		About:           "About",
-		Version:         "Version",
-		Platform:        "Platform",
-		Build:           "Build",
-		ConfigPath:      "Settings file",
-		UpdateTitle:     "Updates",
-		UpdateCurrent:   "This build",
-		UpdateLatest:    "Latest release",
-		UpdateAvailable: "A newer build is available.",
-		UpdateNone:      "This is the newest build.",
-		UpdateCheckHint: "Choosing Check for updates asks the release source.",
-		Updates:         "Updates",
-		UpdatesHint:     "SysKit checks for a newer build when asked.",
-		CheckUpdates:    "Check for updates",
-		NoUpdateSource:  "No update source is configured for this build.",
-		SaveFailed:      "Settings could not be saved: %v",
+		Title:        "Settings",
+		Appearance:   "Appearance",
+		Theme:        "Theme",
+		ThemeSystem:  "System",
+		ThemeLight:   "Light",
+		ThemeDark:    "Dark",
+		Language:     "Language",
+		LanguageHint: "Applies at once, and is remembered.",
+		Data:         "Data",
+		Refresh:      "Auto-refresh every",
+		RefreshHint:  "Every two seconds by default, and paused while the window is hidden or in the background.",
+		RefreshOff:   "Off",
+		Seconds:      "%d s",
+		About:        "About",
+		Version:      "Version",
+		Platform:     "Platform",
+		Build:        "Build",
+		ConfigPath:   "Settings file",
+		Updates:      "Updates",
+		UpdatesHint:  "SysKit checks for a newer build when asked.",
+		CheckUpdates: "Check for updates",
+		SaveFailed:   "Settings could not be saved: %v",
 	},
 	ProcessState: struct {
 		Running   string
@@ -1356,65 +1335,51 @@ var zhHans = Strings{
 		GroupFailed:     "%d 个失败",
 	},
 	Settings: struct {
-		Title           string
-		Appearance      string
-		Theme           string
-		ThemeSystem     string
-		ThemeLight      string
-		ThemeDark       string
-		Language        string
-		LanguageHint    string
-		Data            string
-		Refresh         string
-		RefreshHint     string
-		RefreshOff      string
-		Seconds         string
-		About           string
-		Version         string
-		Platform        string
-		Build           string
-		ConfigPath      string
-		Updates         string
-		UpdatesHint     string
-		CheckUpdates    string
-		NoUpdateSource  string
-		SaveFailed      string
-		UpdateTitle     string
-		UpdateCurrent   string
-		UpdateLatest    string
-		UpdateAvailable string
-		UpdateNone      string
-		UpdateCheckHint string
+		Title        string
+		Appearance   string
+		Theme        string
+		ThemeSystem  string
+		ThemeLight   string
+		ThemeDark    string
+		Language     string
+		LanguageHint string
+		Data         string
+		Refresh      string
+		RefreshHint  string
+		RefreshOff   string
+		Seconds      string
+		About        string
+		Version      string
+		Platform     string
+		Build        string
+		ConfigPath   string
+		Updates      string
+		UpdatesHint  string
+		CheckUpdates string
+		SaveFailed   string
 	}{
-		Title:           "设置",
-		Appearance:      "外观",
-		Theme:           "主题",
-		ThemeSystem:     "跟随系统",
-		ThemeLight:      "浅色",
-		ThemeDark:       "深色",
-		Language:        "语言",
-		LanguageHint:    "立即生效，并会被记住。",
-		Data:            "数据",
-		Refresh:         "自动刷新间隔",
-		RefreshHint:     "默认每两秒一次；窗口隐藏或在后台时暂停采集。",
-		RefreshOff:      "关闭",
-		Seconds:         "%d 秒",
-		About:           "关于",
-		Version:         "版本",
-		Platform:        "平台",
-		Build:           "构建",
-		ConfigPath:      "设置文件",
-		UpdateTitle:     "更新",
-		UpdateCurrent:   "当前版本",
-		UpdateLatest:    "最新版本",
-		UpdateAvailable: "有新版本可用。",
-		UpdateNone:      "已是最新版本。",
-		UpdateCheckHint: "点击检查更新会查询发布源。",
-		Updates:         "更新",
-		UpdatesHint:     "需要时检查是否有新版本。",
-		CheckUpdates:    "检查更新",
-		NoUpdateSource:  "当前构建未配置更新源。",
-		SaveFailed:      "设置无法保存：%v",
+		Title:        "设置",
+		Appearance:   "外观",
+		Theme:        "主题",
+		ThemeSystem:  "跟随系统",
+		ThemeLight:   "浅色",
+		ThemeDark:    "深色",
+		Language:     "语言",
+		LanguageHint: "立即生效，并会被记住。",
+		Data:         "数据",
+		Refresh:      "自动刷新间隔",
+		RefreshHint:  "默认每两秒一次；窗口隐藏或在后台时暂停采集。",
+		RefreshOff:   "关闭",
+		Seconds:      "%d 秒",
+		About:        "关于",
+		Version:      "版本",
+		Platform:     "平台",
+		Build:        "构建",
+		ConfigPath:   "设置文件",
+		Updates:      "更新",
+		UpdatesHint:  "需要时检查是否有新版本。",
+		CheckUpdates: "检查更新",
+		SaveFailed:   "设置无法保存：%v",
 	},
 	ProcessState: struct {
 		Running   string

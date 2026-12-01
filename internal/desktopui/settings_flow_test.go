@@ -3,7 +3,6 @@ package desktopui
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/openovax/syskit/internal/config"
@@ -141,24 +140,6 @@ func TestAboutShowsTheBuildInformation(t *testing.T) {
 
 	if !h.hasText("1.2.3") {
 		t.Errorf("the version is not on the about section: %v", h.texts())
-	}
-}
-
-func TestCheckForUpdatesSaysNoSourceIsConfigured(t *testing.T) {
-	h := newHarness(t, nil)
-	h.app.Model.SetTab(desktop.TabSettings)
-	h.tester.Frame()
-	h.click(t, "Check for updates")
-	h.tester.Frame()
-
-	found := false
-	for _, text := range h.texts() {
-		if strings.Contains(text, "No update source") {
-			found = true
-		}
-	}
-	if !found {
-		t.Errorf("the update button said nothing: %v", h.texts())
 	}
 }
 

@@ -197,32 +197,19 @@ func TestALoadingPageShowsAProgressIcon(t *testing.T) {
 	}
 }
 
-func TestTheUpdateCheckOpensADialog(t *testing.T) {
+func TestTheUpdateCheckAsksTheAppForOne(t *testing.T) {
 	h := newHarness(t, nil)
+	t.Cleanup(h.app.Close)
+	asked := 0
+	h.app.CheckUpdates = func() { asked++ }
 	h.app.Model.SetTab(desktop.TabSettings)
 	h.tester.Frame()
 	if err := h.tester.Click("Check for updates"); err != nil {
 		t.Fatalf("click Check for updates: %v", err)
 	}
 	h.tester.Frame()
-
-	if !h.app.updates.open {
-		t.Fatal("Check for updates opened nothing")
-	}
-	texts := strings.Join(h.texts(), " ")
-	// The dialog says what this build can honestly say.
-	if !strings.Contains(texts, "No update source") {
-		t.Errorf("the dialog does not say why there is nothing to check: %v", h.texts())
-	}
-	if !strings.Contains(texts, "This build") {
-		t.Errorf("the dialog does not show the current version: %v", h.texts())
-	}
-	if err := h.tester.Click("Close"); err != nil {
-		t.Fatalf("close the dialog: %v", err)
-	}
-	h.tester.Frame()
-	if h.app.updates.open {
-		t.Error("the dialog did not close")
+	if asked != 1 {
+		t.Fatalf("the button asked %d times, want once", asked)
 	}
 }
 

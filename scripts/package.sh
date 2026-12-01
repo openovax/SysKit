@@ -43,12 +43,13 @@ echo "packaging SysKit $version for $platforms"
 # MyGo's toolchain is a dependency of this module, so it runs through the
 # go command rather than needing a separate install.
 #
-# The check for updates asks GitHub for the latest release of this
-# repository. The source is linked only into packaged builds, so that a
-# development build (go run, mygo dev) honestly says it has none.
-update_source="https://api.github.com/repos/openovax/syskit/releases/latest"
-if ! MYGO_LDFLAGS="-X github.com/openovax/syskit/internal/desktopui.updateSource=$update_source" \
-	go tool mygo build -platform "$platforms" "./$appdir"; then
+# Updates are signed: mygo build reads the signing key from
+# MYGO_UPDATER_PRIVATE_KEY (the release workflow's secret) and writes, next
+# to each platform's installers, the update archive, its deltas and
+# update-<platform>.json. Without the key it skips those files, so a local
+# `make package` still works; a release must have it, which the workflow
+# checks before it builds.
+if ! go tool mygo build -platform "$platforms" "./$appdir"; then
 	echo "package.sh: mygo build failed" >&2
 	exit 1
 fi
@@ -117,6 +118,11 @@ for target in "${targets[@]}"; do
 				ext=""
 				if [[ "$name" == *.exe ]]; then ext=".exe"; fi
 				cp "$file" "$dist/syskit-cli-$version-$platform$ext" ;;
+			update-*.json|*.delta)
+				# The signed update manifest and the delta updates keep
+				# the names mygo build gave them: an installed app reads
+				# update-<platform>.json and the archives it names.
+				cp "$file" "$dist/$name" ;;
 		esac
 	done
 	echo "  $platform: assets under $(basename "$dist")/"

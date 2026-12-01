@@ -280,25 +280,6 @@ func TestAnOverviewRankingRowEndsASingleProcess(t *testing.T) {
 	}
 }
 
-func TestADialogFitsAWindowOnlyJustWideEnough(t *testing.T) {
-	h := newHarness(t, nil)
-	h.tester = ui.NewTester(h.app.View, 380, 700)
-	h.app.Model.SetTab(desktop.TabOverview)
-	h.app.OpenUpdates()
-	h.tester.Frame()
-
-	title, ok := h.tester.Find(h.app.strings.Settings.UpdateTitle)
-	if !ok {
-		t.Fatalf("the update dialog did not open: %v", h.texts())
-	}
-	if title.X < 0 || title.X+title.W > 380 {
-		t.Errorf("the dialog sits at %v and is %v wide, outside the 380 wide window", title.X, title.W)
-	}
-	if close, ok := h.tester.Find("Close"); ok && (close.X < 0 || close.X+close.W > 380) {
-		t.Errorf("the dialog's button sits outside the window: %v", close)
-	}
-}
-
 func TestSortingTheProcessTableScrollsBackToTheHead(t *testing.T) {
 	processes := make([]domain.Process, 0, 80)
 	for i := 1; i <= 80; i++ {

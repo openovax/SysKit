@@ -70,6 +70,15 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
+      - name: Require the update signing key
+        env:
+          KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "MYGO_UPDATER_PRIVATE_KEY is not set: a release without signed update manifests can never be updated to." >&2
+            exit 1
+          fi
+
       - name: Require CI to pass for this commit
         run: |
           sha=$(git rev-parse HEAD)
@@ -164,6 +173,8 @@ jobs:
       # the Apple credentials; without them the app is signed ad hoc.
       - name: Package
         shell: bash
+        env:
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
         run: bash scripts/package.sh "${{ matrix.platforms }}"
 
       # package.sh decides what is publishable and copies it to dist/ under

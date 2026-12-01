@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The desktop app updates itself from signed releases: it checks GitHub
+  shortly after launch and once a day, shows the release notes, and
+  installs the update in place — from a delta when one is published —
+  after checking its Ed25519 signature against the key built into the
+  app. The update runs at the next start, and "download and install
+  updates automatically" makes later versions install without asking.
+  `mygo keygen`'s public key lives in `mygo.json`, and the release
+  workflow signs with the `MYGO_UPDATER_PRIVATE_KEY` secret.
+
 ### Changed
 
 - A release is built only from a commit whose CI passed: pushing a `v*` tag

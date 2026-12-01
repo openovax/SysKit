@@ -16,7 +16,7 @@ func trayLabels(t *testing.T, language i18n.Language) []string {
 	view := desktopui.New(desktop.NewModel(), nil, config.Store{})
 	view.ApplySettings(config.Config{Language: language.Tag(), Theme: config.ThemeSystem})
 
-	menu := trayMenu(&structWindow{}, view, config.Config{}, &updateCardWindow{view: view})
+	menu := trayMenu(&structWindow{}, view, config.Config{})
 	var labels []string
 	for _, item := range menu.Items() {
 		if item.Label != "" {

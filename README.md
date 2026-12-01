@@ -188,6 +188,15 @@ for elevation, at the save.
 - **Settings** covers the appearance (system, light, dark), the language
   (English, 中文), the auto-refresh period, and the build's version and
   platform. Choices apply at once and are remembered.
+- **Updates are signed releases.** The app checks GitHub for a newer
+  version shortly after it starts and once a day, and the update window
+  shows what changed, with Skip This Version and Remind Me Later. An
+  update installs in place — from a delta when one is published — after
+  its signature is checked against the key built into the app, and runs
+  at the next start; ticking "download and install updates automatically"
+  makes later versions install without asking. A build that cannot write
+  where it is installed, such as one from a package manager, says so
+  instead of updating.
 - **The window opens where you ask.** A launcher can name the page, or ask
   a question directly: `SysKit --page ports`, `--file /var/log/system.log`,
   `--pid 1234`. An unknown page is an error listing the real ones, not a
@@ -314,6 +323,12 @@ comes from `cmd/syskit-gui/mygo.json`; a release bumps it there and pushes a
 publishes it once every asset is attached. A tag is built only when CI has
 passed for the commit it names: the release waits while a CI run is in
 flight and refuses a commit CI concluded against.
+
+The packaging step also signs the release for updates: with the
+`MYGO_UPDATER_PRIVATE_KEY` secret it writes, beside each platform's
+installers, an update archive, its deltas and `update-<platform>.json`,
+which installed apps read from the release. The release workflow refuses
+to build without that secret.
 
 ## Development
 

@@ -46,14 +46,11 @@ type App struct {
 	// window, which the redraw that follows a language change does not
 	// reach; whoever built the tray rebuilds it here.
 	OnLanguageChange func()
-	// OnUpdatesChanged, when set, runs on the UI thread after the update
-	// check changes state. The tray's update card is a window of its own,
-	// which the redraw of this window does not reach.
-	OnUpdatesChanged func()
-	// OnUpdateCardClose, when set, runs when the tray card's Close button
-	// is pressed, after the state is dismissed: the card is a window, and
-	// closing it belongs to whoever made it.
-	OnUpdateCardClose func()
+	// CheckUpdates, when set, asks the update window to check for a newer
+	// version. The desktop app sets it to the updater plugin's check; a
+	// build without the plugin, as in a test, draws the button and leaves
+	// it silent.
+	CheckUpdates func()
 
 	// language is the interface language, and strings its text.
 	language i18n.Language
@@ -91,14 +88,11 @@ type App struct {
 	// narrow window, where it would otherwise fold. Without it, resizing
 	// the window would override a choice made by hand.
 	sidebarAutoOpen bool
-	// updates is the state of the update dialog.
-	updates updateState
-
-	processesTable ui.ListState
-	networkTable   ui.ListState
-	filesTable     ui.ListState
-	handlesTable   ui.ListState
-	portsTree      ui.OutlineState[string]
+	processesTable  ui.ListState
+	networkTable    ui.ListState
+	filesTable      ui.ListState
+	handlesTable    ui.ListState
+	portsTree       ui.OutlineState[string]
 	// portsGeneration changes when the port tree presents other rows, so
 	// that the outline walks its open folders again instead of caching
 	// stale children. Rows whose values alone changed keep it.
@@ -617,7 +611,6 @@ func (a *App) View(c *ui.Context) {
 	a.groupKillModal(c, p)
 	a.releaseModal(c, p)
 	a.hostsDiscardModal(c, p)
-	a.updateModal(c, p)
 
 	if a.toast != "" {
 		c.Toast(a.toast)

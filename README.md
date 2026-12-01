@@ -194,7 +194,8 @@ for elevation, at the save.
   update installs in place — from a delta when one is published — after
   its signature is checked against the key built into the app, and runs
   at the next start; ticking "download and install updates automatically"
-  makes later versions install without asking. A build that cannot write
+  makes later versions install without asking, and an automatic install
+  that fails is tried again at the next check. A build that cannot write
   where it is installed, such as one from a package manager, says so
   instead of updating.
 - **The window opens where you ask.** A launcher can name the page, or ask

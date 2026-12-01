@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"runtime"
 	"sync/atomic"
 
 	"github.com/egoist/mygo"
@@ -255,19 +256,32 @@ var quitting atomic.Bool
 func hidesOnClose(hasTray, quitting bool) bool { return hasTray && !quitting }
 
 // appMenu is the menu bar: the standard application, edit and window menus,
-// and the view's refresh and update items.
+// and the view's refresh item. On macOS the update item sits after About in
+// the application menu, as Mac apps offer it; elsewhere it joins the view
+// menu, since the application menu exists only on macOS.
 func appMenu(window *structWindow, view *desktopui.App) *mygo.Menu {
-	return mygo.NewMenu([]*mygo.MenuItem{
-		{Role: mygo.RoleAppMenu},
-		{Label: "View", Submenu: []*mygo.MenuItem{
-			{Label: "Refresh", Accelerator: "CmdOrCtrl+R", Click: func(*mygo.MenuItem, *mygo.Window) {
-				window.win.Update(view.Refresh)
-			}},
-			mygo.Separator(),
-			updater.MenuItem(),
-			mygo.Separator(),
-			{Role: mygo.RoleToggleFullScreen},
+	viewItems := []*mygo.MenuItem{
+		{Label: "Refresh", Accelerator: "CmdOrCtrl+R", Click: func(*mygo.MenuItem, *mygo.Window) {
+			window.win.Update(view.Refresh)
 		}},
+		mygo.Separator(),
+	}
+	appItems := []*mygo.MenuItem{{Role: mygo.RoleAbout}}
+	if runtime.GOOS == "darwin" {
+		appItems = append(appItems, updater.MenuItem(), mygo.Separator(),
+			&mygo.MenuItem{Role: mygo.RoleServices}, mygo.Separator(),
+			&mygo.MenuItem{Role: mygo.RoleHide},
+			&mygo.MenuItem{Role: mygo.RoleHideOthers},
+			&mygo.MenuItem{Role: mygo.RoleUnhide},
+			mygo.Separator(),
+			&mygo.MenuItem{Role: mygo.RoleQuit})
+	} else {
+		viewItems = append(viewItems, updater.MenuItem(), mygo.Separator())
+	}
+	viewItems = append(viewItems, &mygo.MenuItem{Role: mygo.RoleToggleFullScreen})
+	return mygo.NewMenu([]*mygo.MenuItem{
+		{Role: mygo.RoleAppMenu, Submenu: appItems},
+		{Label: "View", Submenu: viewItems},
 		{Role: mygo.RoleEditMenu},
 		{Role: mygo.RoleWindowMenu},
 	})

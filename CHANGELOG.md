@@ -37,6 +37,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   until the next launch.
 - `make package` starts from an empty `dist/`, so a local run cannot carry
   an earlier version's files into a release.
+- On macOS the update check sits after About in the application menu, where
+  Mac apps keep it; elsewhere it stays in the View menu.
 
 ## [0.3.0] - 2026-12-01
 

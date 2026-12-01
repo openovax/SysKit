@@ -275,7 +275,8 @@ make package PLATFORMS=darwin/arm64,darwin/amd64,windows/amd64
 Windows 安装器带 `-setup`，CLI 为 `syskit-cli-<版本>-<系统>-<架构>`——因此
 打标签前就能核对。版本号来自 `cmd/syskit-gui/mygo.json`，发布时在那里改
 版本并推送 `vX.Y.Z` 标签：它会在 macOS、Windows、Linux 上构建，先建草稿，
-待所有资产齐备后再发布。
+待所有资产齐备后再发布。标签指向的提交必须已通过 CI：CI 仍在运行时会等它
+跑完，CI 未通过或从未运行过的提交不会发版。
 
 ## 开发
 

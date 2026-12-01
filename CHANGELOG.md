@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- A release is built only from a commit whose CI passed: pushing a `v*` tag
+  waits while a CI run is in flight and refuses a commit CI concluded
+  against, or one CI never verified.
+
 ## [0.3.0] - 2026-12-01
 
 ### Added

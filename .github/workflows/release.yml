@@ -12,7 +12,11 @@ name: Release
 # branch it was dispatched on and reuses that branch's cache. Builds are
 # correct either way; only the first few minutes differ.
 #
-# The tag must equal the version in cmd/syskit-gui/mygo.json ("v" + version).
+# The tag must equal the version in cmd/syskit-gui/mygo.json ("v" + version),
+# and CI must have passed for the commit the tag names: the check job waits
+# for a CI run in flight and refuses a commit CI concluded against, or one
+# CI never verified. CI runs on branches, not on tags, so this is the one
+# place that asks "did this commit pass?" before anything is built.
 on:
   push:
     tags: ["v*"]
@@ -25,6 +29,7 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 concurrency:
   group: syskit-release
@@ -64,6 +69,34 @@ jobs:
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Require CI to pass for this commit
+        run: |
+          sha=$(git rev-parse HEAD)
+          echo "Requiring a passing CI run for $sha"
+          deadline=$((SECONDS + 2700))
+          while :; do
+            info=$(gh api "repos/$GH_REPO/actions/workflows/ci.yml/runs?head_sha=$sha&event=push&per_page=1"               --jq '.workflow_runs[0] // {} | [(.id // 0), (.status // ""), (.conclusion // ""), (.html_url // "")] | @tsv')
+            IFS=$'	' read -r id status conclusion url <<<"$info"
+            if [ "$id" = "0" ]; then
+              echo "No CI run for $sha: push the commit to dev and let CI pass, then run this workflow again for the tag." >&2
+              exit 1
+            fi
+            if [ "$status" = "completed" ]; then
+              if [ "$conclusion" = "success" ]; then
+                echo "CI passed for $sha: $url"
+                exit 0
+              fi
+              echo "CI concluded '$conclusion' for $sha: $url" >&2
+              exit 1
+            fi
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              echo "CI is still '$status' for $sha after 45 minutes: $url" >&2
+              exit 1
+            fi
+            echo "CI is '$status' for $sha; waiting"
+            sleep 20
+          done
 
       - name: The gate
         run: make check

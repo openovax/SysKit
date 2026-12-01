@@ -311,7 +311,9 @@ with `-setup` for the Windows installer and `syskit-cli-<version>-<os>-<arch>`
 for the CLI — so a release can be checked before it is tagged. The version
 comes from `cmd/syskit-gui/mygo.json`; a release bumps it there and pushes a
 `vX.Y.Z` tag, which builds on macOS, Windows and Linux, opens a draft, and
-publishes it once every asset is attached.
+publishes it once every asset is attached. A tag is built only when CI has
+passed for the commit it names: the release waits while a CI run is in
+flight and refuses a commit CI concluded against.
 
 ## Development
 

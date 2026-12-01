@@ -59,6 +59,13 @@ fi
 # platforms asked for are touched: a build directory left by an earlier
 # run must not gain a CLI it was not asked for.
 IFS=',' read -r -a targets <<< "$platforms"
+
+# The publishable files of this run alone: a leftover manifest or archive
+# from an earlier version must not travel with this one.
+dist="$root/dist"
+rm -rf "$dist"
+mkdir -p "$dist"
+
 for target in "${targets[@]}"; do
 	target="${target// /}"
 	platform="${target//\//-}"
@@ -98,8 +105,6 @@ for target in "${targets[@]}"; do
 	# a release uploads and they can be read before the tag exists:
 	# product, version, system, architecture, then the kind ("setup" for
 	# the Windows installer). MyGo's own names vary in all three.
-	dist="$root/dist"
-	mkdir -p "$dist"
 	for file in "$dir"/*; do
 		[ -f "$file" ] || continue
 		name=$(basename "$file")

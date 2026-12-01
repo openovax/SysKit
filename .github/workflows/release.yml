@@ -252,7 +252,17 @@ jobs:
             "syskit-cli-$VERSION-windows-amd64.exe" \
             "syskit-cli-$VERSION-windows-arm64.exe" \
             "syskit-cli-$VERSION-linux-amd64" \
-            "syskit-cli-$VERSION-linux-arm64"; do
+            "syskit-cli-$VERSION-linux-arm64" \
+            "syskit-$VERSION-darwin-arm64.tar.gz" \
+            "syskit-$VERSION-darwin-amd64.tar.gz" \
+            "syskit-$VERSION-windows-amd64.tar.gz" \
+            "syskit-$VERSION-windows-arm64.tar.gz" \
+            "update-darwin-arm64.json" \
+            "update-darwin-amd64.json" \
+            "update-windows-amd64.json" \
+            "update-windows-arm64.json" \
+            "update-linux-amd64.json" \
+            "update-linux-arm64.json"; do
             if ! grep -qxF "$name" <<< "$assets"; then
               echo "missing: $name" >&2
               missing=1

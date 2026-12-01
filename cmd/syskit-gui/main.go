@@ -159,20 +159,17 @@ func main() {
 			window.win.Hide()
 		})
 
-		mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
-			{Role: mygo.RoleAppMenu},
-			{Label: "View", Submenu: []*mygo.MenuItem{
-				{Label: "Refresh", Accelerator: "CmdOrCtrl+R", Click: func(*mygo.MenuItem, *mygo.Window) {
-					window.win.Update(view.Refresh)
-				}},
-				mygo.Separator(),
-				updater.MenuItem(),
-				mygo.Separator(),
-				{Role: mygo.RoleToggleFullScreen},
-			}},
-			{Role: mygo.RoleEditMenu},
-			{Role: mygo.RoleWindowMenu},
-		}))
+		mygo.App.SetMenu(appMenu(window, view))
+
+		// A language change rebuilds what sits outside the window: the
+		// menu bar, whose update item is named by MyGo's locale, and the
+		// tray, whose labels the window's redraw does not reach.
+		view.OnLanguageChange = func() {
+			mygo.App.SetMenu(appMenu(window, view))
+			if window.tray != nil {
+				window.tray.SetMenu(trayMenu(window, view, settings))
+			}
+		}
 
 		// A desktop check of the window lifecycle, when one was asked for.
 		if cycles := lifecycleCycles(); cycles > 0 {
@@ -256,6 +253,25 @@ var quitting atomic.Bool
 // prevented one cancels the quit. Without a tray there is nothing to hide
 // to, so the close quits the app.
 func hidesOnClose(hasTray, quitting bool) bool { return hasTray && !quitting }
+
+// appMenu is the menu bar: the standard application, edit and window menus,
+// and the view's refresh and update items.
+func appMenu(window *structWindow, view *desktopui.App) *mygo.Menu {
+	return mygo.NewMenu([]*mygo.MenuItem{
+		{Role: mygo.RoleAppMenu},
+		{Label: "View", Submenu: []*mygo.MenuItem{
+			{Label: "Refresh", Accelerator: "CmdOrCtrl+R", Click: func(*mygo.MenuItem, *mygo.Window) {
+				window.win.Update(view.Refresh)
+			}},
+			mygo.Separator(),
+			updater.MenuItem(),
+			mygo.Separator(),
+			{Role: mygo.RoleToggleFullScreen},
+		}},
+		{Role: mygo.RoleEditMenu},
+		{Role: mygo.RoleWindowMenu},
+	})
+}
 
 // structWindow keeps the window and the tray, so that either can bring the
 // window back.

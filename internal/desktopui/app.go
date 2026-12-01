@@ -299,13 +299,18 @@ func (a *App) SetTheme(theme string) {
 // later by ApplyToRuntime.
 func (a *App) SetLanguage(language i18n.Language) {
 	a.setLanguage(language)
+	if a.Window == nil {
+		if a.OnLanguageChange != nil {
+			a.OnLanguageChange()
+		}
+		return
+	}
+	// The locale is set before the change is reported: what runs there
+	// rebuilds the menu bar, and MyGo's own texts come from the locale.
+	mygo.App.SetLocale(language.Tag())
 	if a.OnLanguageChange != nil {
 		a.OnLanguageChange()
 	}
-	if a.Window == nil {
-		return
-	}
-	mygo.App.SetLocale(language.Tag())
 	a.Window.Invalidate()
 }
 

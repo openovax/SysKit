@@ -26,6 +26,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   waits while a CI run is in flight and refuses a commit CI concluded
   against, or one CI never verified.
 
+### Fixed
+
+- The release workflow checks that every platform's signed update manifest
+  and update archive are attached before it publishes, not only the
+  installers.
+- The settings page says updates are checked automatically, not only when
+  asked.
+- The menu bar follows a language change instead of keeping its old labels
+  until the next launch.
+- `make package` starts from an empty `dist/`, so a local run cannot carry
+  an earlier version's files into a release.
+
 ## [0.3.0] - 2026-12-01
 
 ### Added

@@ -37,11 +37,6 @@ func newTray(window *structWindow, view *desktopui.App, settings config.Config) 
 	tray.OnClick(func() {
 		window.show(view, settings)
 	})
-	// The settings page applies a language at once, and the tray's labels
-	// sit outside the window, where the redraw that follows does not reach.
-	view.OnLanguageChange = func() {
-		tray.SetMenu(trayMenu(window, view, settings))
-	}
 	return tray
 }
 

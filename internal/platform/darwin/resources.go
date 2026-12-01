@@ -343,10 +343,16 @@ func (p *ResourceProvider) scanProcess(ctx context.Context, pid int32, query *co
 					return nil, nil, ctxErr
 				}
 				if statErr != nil {
-					// A target this scan cannot stat is one it cannot
-					// compare: another user's file is unreadable here and
-					// unrelated to the question, and counting each of them
-					// marked every answer partial with one warning per path.
+					// A candidate the scan cannot stat is one it cannot
+					// compare. When that candidate is the queried path, the
+					// file vanished under the scan and the failure is the
+					// answer's business; when it is another user's file, it
+					// is unreadable here and unrelated, and counting each of
+					// those marked every answer partial with a warning per
+					// path.
+					if absolute, absErr := filepath.Abs(path); absErr == nil && filepath.Clean(absolute) == query.Path {
+						scanErrors = append(scanErrors, fmt.Errorf("match FD %d target %q: %w", fd.proc_fd, path, common.ClassifyPermission(statErr)))
+					}
 					continue
 				}
 				if !os.SameFile(query.Info, candidateInfo) {

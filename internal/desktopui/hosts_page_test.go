@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -14,9 +15,49 @@ import (
 	"github.com/openovax/syskit/internal/service"
 )
 
+// hostsApplyRecorder records what a save handed the platform. The save
+// runs on its own goroutine, so the recorded values are read under the
+// same lock they are written with.
+type hostsApplyRecorder struct {
+	mu      sync.Mutex
+	content []byte
+	hash    string
+}
+
+func (r *hostsApplyRecorder) apply(_ context.Context, content []byte, expectHash string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.content = append([]byte(nil), content...)
+	r.hash = expectHash
+	return nil
+}
+
+// wait returns what the applier was given, waiting until it was given.
+func (r *hostsApplyRecorder) wait(t *testing.T) ([]byte, string) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		content, hash, saved := r.saved()
+		if saved {
+			return content, hash
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the save never reached the applier")
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+}
+
+// saved returns what the applier was given, and whether it was called.
+func (r *hostsApplyRecorder) saved() ([]byte, string, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.content, r.hash, r.content != nil
+}
+
 // loadHostsPage shows the hosts page over the given file, with the save
 // pointed at a recorder instead of an elevation prompt.
-func loadHostsPage(t *testing.T, data []byte) (*harness, *[]byte, *string) {
+func loadHostsPage(t *testing.T, data []byte) (*harness, *hostsApplyRecorder) {
 	t.Helper()
 	h := newHarness(t, func(h *harness) {
 		h.system.mu.Lock()
@@ -24,14 +65,8 @@ func loadHostsPage(t *testing.T, data []byte) (*harness, *[]byte, *string) {
 		h.system.mu.Unlock()
 	})
 	t.Cleanup(h.app.Close)
-	applied := []byte(nil)
-	appliedHash := ""
-	h.app.Controller.Services().Hosts = service.NewHostsServiceWith(h.system,
-		func(_ context.Context, content []byte, expectHash string) error {
-			applied = append([]byte(nil), content...)
-			appliedHash = expectHash
-			return nil
-		})
+	recorder := &hostsApplyRecorder{}
+	h.app.Controller.Services().Hosts = service.NewHostsServiceWith(h.system, recorder.apply)
 	h.app.Model.SetTab(desktop.TabHosts)
 	h.tester.Frame()
 	deadline := time.Now().Add(2 * time.Second)
@@ -50,7 +85,7 @@ func loadHostsPage(t *testing.T, data []byte) (*harness, *[]byte, *string) {
 		h.tester.Frame()
 	}
 	h.tester.Frame()
-	return h, &applied, &appliedHash
+	return h, recorder
 }
 
 // The page opens with the machine's mappings as editable rows, and a save
@@ -58,7 +93,7 @@ func loadHostsPage(t *testing.T, data []byte) (*harness, *[]byte, *string) {
 // was read.
 func TestHostsPageLoadsEditsAndSaves(t *testing.T) {
 	original := "127.0.0.1 localhost\r\n"
-	h, applied, appliedHash := loadHostsPage(t, []byte(original))
+	h, recorder := loadHostsPage(t, []byte(original))
 	if !h.hasText(h.app.strings.Hosts.Address) {
 		t.Fatalf("the table headers are missing: %v", h.texts())
 	}
@@ -68,28 +103,22 @@ func TestHostsPageLoadsEditsAndSaves(t *testing.T) {
 
 	h.app.hostsDrafts[0].names = "localhost api.local"
 	h.app.saveHosts()
-	deadline := time.Now().Add(2 * time.Second)
-	for *applied == nil {
-		if time.Now().After(deadline) {
-			t.Fatal("the save never reached the applier")
-		}
-		time.Sleep(2 * time.Millisecond)
+	applied, appliedHash := recorder.wait(t)
+	if !strings.Contains(string(applied), "localhost api.local") {
+		t.Fatalf("applied = %q", applied)
 	}
-	if !strings.Contains(string(*applied), "localhost api.local") {
-		t.Fatalf("applied = %q", *applied)
-	}
-	if *appliedHash != hostsfile.Hash([]byte(original)) {
-		t.Fatalf("hash = %q, want the hash of what was read", *appliedHash)
+	if appliedHash != hostsfile.Hash([]byte(original)) {
+		t.Fatalf("hash = %q, want the hash of what was read", appliedHash)
 	}
 }
 
 // A row that would not parse is refused before the prompt, not after it.
 func TestHostsPageRefusesAnInvalidRow(t *testing.T) {
-	h, applied, _ := loadHostsPage(t, []byte("127.0.0.1 localhost\n"))
+	h, recorder := loadHostsPage(t, []byte("127.0.0.1 localhost\n"))
 	h.app.hostsDrafts[0].address = "not-an-ip"
 	h.app.saveHosts()
-	if *applied != nil {
-		t.Fatalf("an invalid row reached the applier: %q", *applied)
+	if applied, _, saved := recorder.saved(); saved {
+		t.Fatalf("an invalid row reached the applier: %q", applied)
 	}
 	if h.app.hostsNotice != fmt.Sprintf(h.app.strings.Hosts.Problems, 1) {
 		t.Fatalf("notice = %q, want the problem count", h.app.hostsNotice)
@@ -99,7 +128,7 @@ func TestHostsPageRefusesAnInvalidRow(t *testing.T) {
 // The raw view is the same document as text; editing it and going back
 // parses the typed text into rows.
 func TestHostsRawViewRoundTrips(t *testing.T) {
-	h, _, _ := loadHostsPage(t, []byte("127.0.0.1 localhost\r\n"))
+	h, _ := loadHostsPage(t, []byte("127.0.0.1 localhost\r\n"))
 	h.app.hostsView = 1
 	h.app.applyHostsViewChange()
 	if !strings.Contains(h.app.hostsRaw, "127.0.0.1 localhost") {
@@ -117,7 +146,7 @@ func TestHostsRawViewRoundTrips(t *testing.T) {
 // Adding and deleting rows is local until a save: the page reports the
 // document dirty and the count follows.
 func TestHostsPageAddsAndDeletesRows(t *testing.T) {
-	h, _, _ := loadHostsPage(t, []byte("127.0.0.1 localhost\n"))
+	h, _ := loadHostsPage(t, []byte("127.0.0.1 localhost\n"))
 	if h.app.hostsDirty() {
 		t.Fatal("a freshly loaded document reads dirty")
 	}
@@ -147,7 +176,7 @@ func TestHostsFindingTextIsLocalized(t *testing.T) {
 // An edit is reported until the page reloads, whichever view it is seen in:
 // the flag follows the page's change events, not a recomputation.
 func TestHostsDirtyFollowsThePageEventsAndSurvivesTheView(t *testing.T) {
-	h, _, _ := loadHostsPage(t, []byte("127.0.0.1 localhost\n"))
+	h, _ := loadHostsPage(t, []byte("127.0.0.1 localhost\n"))
 	if h.app.hostsDirty() {
 		t.Fatal("a freshly loaded document reads dirty")
 	}
@@ -171,7 +200,7 @@ func TestHostsDirtyFollowsThePageEventsAndSurvivesTheView(t *testing.T) {
 // A reload that lands after the page was edited keeps the edits: the page
 // already says it is edited, and replacing it would silently drop them.
 func TestHostsLateLoadKeepsTheEdits(t *testing.T) {
-	h, _, _ := loadHostsPage(t, []byte("127.0.0.1 localhost\n"))
+	h, _ := loadHostsPage(t, []byte("127.0.0.1 localhost\n"))
 	h.app.hostsDrafts[0].names = "localhost edited"
 	h.app.hostsTouched = true
 	h.app.loadHosts()
@@ -189,7 +218,7 @@ func TestHostsLateLoadKeepsTheEdits(t *testing.T) {
 // Through the widgets themselves, an edit made in the list survives a
 // switch to the raw text and back.
 func TestHostsViewSwitchKeepsTheEditThroughTheWidgets(t *testing.T) {
-	h, _, _ := loadHostsPage(t, []byte("127.0.0.1 localhost\n"))
+	h, _ := loadHostsPage(t, []byte("127.0.0.1 localhost\n"))
 	head, ok := h.tester.Find(h.app.strings.Hosts.Comment)
 	if !ok {
 		t.Fatalf("no comment column header: %v", h.texts())
@@ -216,7 +245,7 @@ func TestHostsViewSwitchKeepsTheEditThroughTheWidgets(t *testing.T) {
 
 // A reload over unsaved rows asks first; the rows stay until it is answered.
 func TestHostsReloadAsksBeforeDiscardingEdits(t *testing.T) {
-	h, _, _ := loadHostsPage(t, []byte("127.0.0.1 localhost\n"))
+	h, _ := loadHostsPage(t, []byte("127.0.0.1 localhost\n"))
 	h.app.hostsDrafts[0].names = "localhost changed"
 	h.app.hostsTouched = true // what the field's change event runs
 	h.app.requestHostsReload()
@@ -234,7 +263,7 @@ func TestHostsReloadAsksBeforeDiscardingEdits(t *testing.T) {
 // Assistive technology finds elements by the place they hold, so a line
 // that comes and goes is one a reader may still name after it left.
 func TestHostsSaveBarKeepsItsShape(t *testing.T) {
-	h, _, _ := loadHostsPage(t, []byte("127.0.0.1 localhost\n"))
+	h, _ := loadHostsPage(t, []byte("127.0.0.1 localhost\n"))
 	s := h.app.strings
 	save, ok := h.tester.AccessByRole(ui.RoleButton, s.Hosts.Save)
 	if !ok {

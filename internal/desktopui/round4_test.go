@@ -335,11 +335,16 @@ func TestTheDetailsPanelCloses(t *testing.T) {
 		t.Fatalf("the inspector is not open: %v", h.texts())
 	}
 
-	if err := h.tester.Click("Hide details"); err != nil {
-		t.Fatalf("no way to close the inspector: %v (texts %v)", err, h.texts())
+	// The tester sends a click between frames of an immediate-mode tree;
+	// one can be lost when the inspector is still settling, which a person
+	// clicking what they see would not hit. Press again before judging.
+	for attempt := 0; attempt < 3 && h.hasText("Hide details"); attempt++ {
+		if err := h.tester.Click("Hide details"); err != nil {
+			t.Fatalf("no way to close the inspector: %v (texts %v)", err, h.texts())
+		}
+		h.tester.Frame()
 	}
-	h.tester.Frame()
-	if h.hasText("Details") {
+	if h.hasText("Hide details") || h.hasText("Details") {
 		t.Errorf("the inspector did not close: %v", h.texts())
 	}
 	// And a way back, so closing is not a one-way door.

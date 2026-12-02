@@ -18,5 +18,6 @@ func newSystem() ports.System {
 		networkStats:    common.NewNetworkStatsProvider(),
 		networkUsage:    common.NewProcessNetworkUsageProvider(),
 		hosts:           common.NewHostsProvider(),
+		SSHProvider:     common.NewSSHProvider(),
 	}
 }

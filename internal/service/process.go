@@ -135,7 +135,7 @@ func (s *ProcessService) GetProcess(ctx context.Context, pid int32) (domain.Resu
 	collectedAt := s.now()
 	if process != nil {
 		process.CPUPercent, process.DiskReadRate, process.DiskWriteRate =
-			s.sampler.Sample(*process, collectedAt)
+			s.sampler.Peek(*process, collectedAt)
 	}
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return domain.Result[*domain.Process]{}, ctxErr

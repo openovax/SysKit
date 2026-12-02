@@ -289,8 +289,8 @@ func TestFileServiceSortsOwners(t *testing.T) {
 		fd   string
 	}{
 		{1, "/z", "1"},
-		{9, "/a", "10"},
 		{9, "/a", "9"},
+		{9, "/a", "10"},
 		{9, "/b", "2"},
 	}
 	for i := range want {
@@ -603,4 +603,37 @@ func TestFileServiceReleaseHandleChecksWhoAndWhat(t *testing.T) {
 				system.releasedPIDs, system.releasedHandles, system.releasedPaths, path)
 		}
 	})
+}
+
+// A descriptor number is a number: 9 comes before 10, not after it. A
+// value that is not a number keeps text order at the end.
+func TestDescriptorsSortByNumber(t *testing.T) {
+	owners := []domain.FileOwner{
+		{PID: 1, Path: "/a", FD: "10"},
+		{PID: 1, Path: "/a", FD: "9"},
+		{PID: 1, Path: "/a", FD: "100"},
+		{PID: 1, Path: "/a", FD: "stdin"},
+	}
+	if err := sortFileOwners(context.Background(), owners); err != nil {
+		t.Fatal(err)
+	}
+	got := make([]string, len(owners))
+	for i, owner := range owners {
+		got[i] = owner.FD
+	}
+	want := []string{"9", "10", "100", "stdin"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("descriptor order = %v, want %v", got, want)
+	}
+
+	handles := []domain.Handle{
+		{PID: 1, HandleID: "0x10", Name: "b"},
+		{PID: 1, HandleID: "0x9", Name: "a"},
+	}
+	if err := sortHandles(context.Background(), handles); err != nil {
+		t.Fatal(err)
+	}
+	if handles[0].HandleID != "0x10" || handles[1].HandleID != "0x9" {
+		t.Fatalf("handle order = %v, want text order for non-numeric IDs", handles)
+	}
 }

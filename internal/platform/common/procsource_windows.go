@@ -57,6 +57,9 @@ func snapshotProcesses() (map[int32]snapshotEntry, error) {
 	var entry windows.ProcessEntry32
 	entry.Size = uint32(unsafe.Sizeof(entry))
 	if err := windows.Process32First(snap, &entry); err != nil {
+		if errors.Is(err, windows.ERROR_NO_MORE_FILES) {
+			return map[int32]snapshotEntry{}, nil
+		}
 		return nil, err
 	}
 	entries := make(map[int32]snapshotEntry, 512)
@@ -67,7 +70,12 @@ func snapshotProcesses() (map[int32]snapshotEntry, error) {
 			threads: int32(entry.Threads),
 		}
 		if err := windows.Process32Next(snap, &entry); err != nil {
-			break
+			if errors.Is(err, windows.ERROR_NO_MORE_FILES) {
+				break
+			}
+			// A list that stopped early is not a complete list: saying so
+			// beats showing a truncated process table as the machine's.
+			return nil, err
 		}
 	}
 	return entries, nil
@@ -162,7 +170,10 @@ sendPIDs:
 		}
 	}
 	sort.Slice(processes, func(i, j int) bool { return processes[i].PID < processes[j].PID })
-	if err := SummarizeReadErrors("process scan", readErrors); err != nil {
+	// A scan that read nothing because every process was refused is a
+	// failure, not a partial answer.
+	partial := len(processes) > 0
+	if err := SummarizeScanErrors("process scan", readErrors, partial); err != nil {
 		return processes, err
 	}
 	return processes, nil

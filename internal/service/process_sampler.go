@@ -54,6 +54,24 @@ func (s *ProcessSampler) Sample(process domain.Process, now time.Time) (cpu, rea
 		writeBytes: process.DiskWriteBytes,
 		at:         now,
 	}
+	return rates(process, previous, ok, now)
+}
+
+// Peek turns the counters into rates against the last recorded sample
+// without recording the read. A detail read lands between two list scans,
+// and moving the baseline onto it would leave the next scan measuring only
+// the gap since the card was opened.
+func (s *ProcessSampler) Peek(process domain.Process, now time.Time) (cpu, read, write float64) {
+	if process.StartTime.IsZero() {
+		return process.CPUPercent, process.DiskReadRate, process.DiskWriteRate
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	previous, ok := s.previous[processKey{pid: process.PID, startTime: process.StartTime}]
+	return rates(process, previous, ok, now)
+}
+
+func rates(process domain.Process, previous processSample, ok bool, now time.Time) (cpu, read, write float64) {
 	if !ok {
 		// The first scan has nothing to compare against.
 		return process.CPUPercent, 0, 0

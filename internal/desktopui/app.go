@@ -9,6 +9,7 @@ package desktopui
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -20,6 +21,7 @@ import (
 	"github.com/openovax/syskit/internal/desktop"
 	"github.com/openovax/syskit/internal/domain"
 	"github.com/openovax/syskit/internal/i18n"
+	"github.com/openovax/syskit/internal/service"
 )
 
 // App is one window's view over one model.
@@ -55,8 +57,15 @@ type App struct {
 	// language is the interface language, and strings its text.
 	language i18n.Language
 	strings  *i18n.Strings
+	// languageChosen is whether a person picked a language; without one the
+	// interface follows the user's languages, and the file keeps that unset.
+	languageChosen bool
 	// theme is the appearance setting the user chose.
 	theme string
+	// settingsBase is the settings file as loaded: a page that saves one
+	// change writes the rest back as it found them, the window size above
+	// all.
+	settingsBase config.Config
 
 	// ctx bounds every collection: closing the window stops the scans the
 	// window asked for.
@@ -99,6 +108,9 @@ type App struct {
 	portsGeneration uint64
 
 	processesTree ui.OutlineState[string]
+	// processTreeAutoOpen holds the folders a search opened, so that a later
+	// search closes them again instead of leaving the tree spread out.
+	processTreeAutoOpen map[string]struct{}
 	// processesGeneration changes when the process tree presents other rows,
 	// for the same reason as portsGeneration.
 	processesGeneration uint64
@@ -156,20 +168,120 @@ type App struct {
 	hostsDiskRaw string
 	// hostsTried records that the first load was asked for, so a failed read
 	// is not retried on every frame.
-	hostsTried  bool
-	hostsBusy   bool
-	hostsNotice string
+	hostsTried bool
+	hostsBusy  bool
 	// pendingHostsDiscard is an ask, open, to reload over unsaved rows.
 	pendingHostsDiscard bool
 	hostsTable          ui.ListState
+
+	// ssh is the page's state: the keys found, and the dialog that
+	// generates one.
+	sshKeys       []domain.SSHKey
+	sshState      desktop.LoadState
+	sshErr        string
+	sshAt         time.Time
+	sshLoaded     bool
+	sshTried      bool
+	sshTable      ui.ListState
+	sshGenOpen    bool
+	sshGenName    string
+	sshGenType    int
+	sshGenComment string
+	sshGenPass    string
+	sshGenBusy    bool
+	// sshGenerated is the key the result dialog shows after generation.
+	sshGenerated    *domain.SSHKey
+	sshGeneratedPub string
+	// tunnels supervises the ssh processes the tunnels view starts, and
+	// holds its presets in the configuration directory.
+	tunnels *service.TunnelManager
+	// sshView switches the page between its keys, its hosts and its
+	// tunnels.
+	sshView int
+	// The hosts of the ssh config, read on demand like the keys.
+	sshHosts       []domain.SSHHost
+	sshHostsErr    string
+	sshHostsLoaded bool
+	sshHostsTried  bool
+	// The edit dialog: the key it changes and the fields it is given.
+	sshEditOpen    bool
+	sshEditKey     *domain.SSHKey
+	sshEditName    string
+	sshEditComment string
+	sshEditOld     string
+	sshEditNew     string
+	sshEditRemove  bool
+	sshEditBusy    bool
+	sshEditDelete  bool
+	// sshBindHost is the host the bind dialog is choosing a key for, and
+	// sshUnbindHost the bound host a confirmation is open for.
+	sshBindHost   *domain.SSHHost
+	sshUnbindHost *domain.SSHHost
+	sshBindKey    string
+	sshHostsTable ui.ListState
+	// sshBindShowsInclude is whether the bind dialog has an Include line to
+	// add, decided when it opens.
+	sshBindShowsInclude bool
+	// The remote dialogs: passwordless setup and a connection diagnosis for
+	// one host. Passwords live in these fields only for the dialog's life;
+	// closing it forgets them.
+	sshRemoteHost        *domain.SSHHost
+	sshRemoteMode        int
+	sshRemoteUser        string
+	sshRemotePort        string
+	sshRemoteKey         string
+	sshRemotePassword    string
+	sshRemotePassphrase  string
+	sshRemoteBusy        bool
+	sshRemoteFingerprint string
+	sshRemoteDiagnosis   *domain.SSHDiagnosis
+	// The tunnels table and the dialog that edits one preset.
+	sshTunnelTable      ui.ListState
+	sshTunnelEdit       *domain.SSHTunnel
+	sshTunnelName       string
+	sshTunnelKind       int
+	sshTunnelBindHost   string
+	sshTunnelBindPort   string
+	sshTunnelTargetHost string
+	sshTunnelTargetPort string
+	sshTunnelHost       string
+	sshTunnelUser       string
+	sshTunnelPort       string
+	sshTunnelKey        string
+	sshTunnelConfirm    *domain.SSHTunnel
+	sshTunnelDelete     *domain.SSHTunnel
+	sshTunnelLogID      string
+	sshTunnelTestBusy   bool
+	// sshTunnelRunning remembers which presets ran at the last look, so a
+	// process that stops on its own is told apart from one stopped here.
+	sshTunnelRunning  map[string]bool
+	sshTunnelStopping map[string]bool
+	// The common-commands dialog.
+	sshCommandsOpen bool
+	// The Host dialog: the managed block it edits, the pattern that block
+	// had, and the delete confirmation.
+	sshHostEdit    *domain.SSHHost
+	sshHostEditOld string
+	sshHostPattern string
+	sshHostName    string
+	sshHostUser    string
+	sshHostPort    string
+	sshHostKey     string
+	sshHostDelete  *domain.SSHHost
 
 	// portTreeCache holds the port tree between frames, so that a pointer
 	// moving across the window does not rebuild it.
 	portTreeCache portTreeCache
 
-	// toast is a message to show on the next frame, from an action that ran
-	// after the last one.
-	toast string
+	// notices are the messages the next frame shows, from actions that ran
+	// after the frame that started them. lastMessage is the newest of them,
+	// kept so a test or a later report can name it after the frame took it.
+	notices     []ui.Toast
+	lastMessage string
+	// alert is a message that must be acknowledged, for a security event.
+	alertOpen    bool
+	alertTitle   string
+	alertMessage string
 
 	// viewMu guards the view state a background goroutine may touch, for
 	// the headless case where there is no UI thread to marshal to. With a
@@ -200,7 +312,22 @@ func New(model *desktop.Model, controller *desktop.Controller, store config.Stor
 	}
 	app.setLanguage(i18n.English)
 	app.ctx, app.cancel = context.WithCancel(context.Background())
+	app.tunnels = service.NewTunnelManager(tunnelStatePath(store))
+	app.tunnels.SetOnChange(func() {
+		if window := app.Window; window != nil {
+			window.Update(func() {})
+		}
+	})
 	return app
+}
+
+// tunnelStatePath is where the tunnel presets live: beside the settings
+// file, or nowhere in memory when there is no settings file.
+func tunnelStatePath(store config.Store) string {
+	if store.Path == "" {
+		return ""
+	}
+	return filepath.Join(filepath.Dir(store.Path), "ssh.yaml")
 }
 
 // setLanguage switches the interface text.
@@ -223,10 +350,14 @@ func (a *App) Close() {
 	if a.Controller != nil {
 		a.Controller.CancelAll()
 	}
+	if a.tunnels != nil {
+		a.tunnels.StopAll()
+	}
 }
 
 // ApplySettings copies a settings file into the model and the view.
 func (a *App) ApplySettings(settings config.Config) {
+	a.settingsBase = settings
 	a.Model.SetAutoRefresh(settings.AutoRefresh)
 	a.Model.SetRefreshInterval(settings.RefreshInterval.Duration())
 	if tab, ok := desktop.TabFromID(settings.Tab); ok {
@@ -236,7 +367,8 @@ func (a *App) ApplySettings(settings config.Config) {
 	if a.theme == "" {
 		a.theme = config.ThemeSystem
 	}
-	if settings.Language != "" {
+	a.languageChosen = settings.Language != ""
+	if a.languageChosen {
 		a.setLanguage(i18n.FromTag(settings.Language))
 	}
 	// The appearance and the locale are recorded, not applied yet: MyGo's
@@ -252,7 +384,29 @@ func (a *App) ApplySettings(settings config.Config) {
 // there yet, which hangs the launch rather than failing it.
 func (a *App) ApplyToRuntime() {
 	a.applyTheme()
-	mygo.App.SetLocale(a.language.Tag())
+	if a.languageChosen {
+		mygo.App.SetLocale(a.language.Tag())
+		return
+	}
+	// Following the user's languages: the window's texts take the best of
+	// what this app is written in, and MyGo's own controls do the same.
+	a.setLanguage(preferredLanguage(mygo.App.PreferredLanguages()))
+	mygo.App.SetLocale("")
+}
+
+// preferredLanguage picks the language this app is written in that the user
+// reads best, in their order of preference; English when none matches.
+func preferredLanguage(tags []string) i18n.Language {
+	for _, tag := range tags {
+		lower := strings.ToLower(tag)
+		switch {
+		case strings.HasPrefix(lower, "zh"):
+			return i18n.Chinese
+		case strings.HasPrefix(lower, "en"):
+			return i18n.English
+		}
+	}
+	return i18n.English
 }
 
 // applyTheme makes MyGo draw in the chosen appearance. It is the app's
@@ -277,7 +431,10 @@ func (a *App) Settings(base config.Config) config.Config {
 	base.RefreshInterval = config.Duration(interval)
 	base.Tab = a.Model.Tab().ID()
 	base.Theme = a.theme
-	base.Language = a.language.Tag()
+	base.Language = ""
+	if a.languageChosen {
+		base.Language = a.language.Tag()
+	}
 	return base
 }
 
@@ -298,6 +455,7 @@ func (a *App) SetTheme(theme string) {
 // main loop, so a language chosen before the window exists is applied
 // later by ApplyToRuntime.
 func (a *App) SetLanguage(language i18n.Language) {
+	a.languageChosen = true
 	a.setLanguage(language)
 	if a.Window == nil {
 		if a.OnLanguageChange != nil {
@@ -308,6 +466,22 @@ func (a *App) SetLanguage(language i18n.Language) {
 	// The locale is set before the change is reported: what runs there
 	// rebuilds the menu bar, and MyGo's own texts come from the locale.
 	mygo.App.SetLocale(language.Tag())
+	if a.OnLanguageChange != nil {
+		a.OnLanguageChange()
+	}
+	a.Window.Invalidate()
+}
+
+// FollowSystemLanguage makes the interface follow the user's languages
+// again: the best of the languages this app is written in is shown now,
+// and the file keeps the choice unset.
+func (a *App) FollowSystemLanguage() {
+	a.languageChosen = false
+	if a.Window == nil {
+		return
+	}
+	a.setLanguage(preferredLanguage(mygo.App.PreferredLanguages()))
+	mygo.App.SetLocale("")
 	if a.OnLanguageChange != nil {
 		a.OnLanguageChange()
 	}
@@ -330,6 +504,8 @@ func (a *App) pageHasRows(tab desktop.Tab) bool {
 		return a.Model.Connections().Loaded
 	case desktop.TabFiles:
 		return a.Model.Files().Loaded
+	case desktop.TabSSH:
+		return a.sshLoaded
 	default:
 		return true
 	}
@@ -467,6 +643,9 @@ func (a *App) canRefresh() bool {
 		// The hosts page reads on demand and saves by hand: a clock that
 		// re-read the file would fight the rows being edited.
 		return false
+	case desktop.TabSSH:
+		// The keys are read on demand.
+		return false
 	case desktop.TabSettings:
 		return false
 	default:
@@ -505,6 +684,8 @@ func (a *App) Refresh() {
 		a.refreshFiles()
 	case desktop.TabHosts:
 		a.requestHostsReload()
+	case desktop.TabSSH:
+		a.loadSSHKeys()
 	}
 }
 
@@ -579,7 +760,6 @@ func (a *App) View(c *ui.Context) {
 	defer a.viewMu.Unlock()
 
 	a.syncFromModel()
-	a.pending = a.pending[:0]
 
 	theme := c.Theme()
 	p := newPalette(theme)
@@ -616,11 +796,19 @@ func (a *App) View(c *ui.Context) {
 	a.groupKillModal(c, p)
 	a.releaseModal(c, p)
 	a.hostsDiscardModal(c, p)
-
-	if a.toast != "" {
-		c.Toast(a.toast)
-		a.toast = ""
+	a.sshModals(c, p)
+	a.securityAlert(c)
+	// A tunnel process can end while another page is open: look every
+	// frame, not only while the tunnels view draws.
+	if a.tunnels != nil {
+		a.trackTunnelExitNotices()
 	}
+
+	for _, notice := range a.notices {
+		c.AddToast(notice)
+	}
+	a.notices = nil
+	a.toastViewport(c, p)
 
 	// Requests run after the frame: starting a collection inside a build
 	// would publish into a window that is still drawing.
@@ -742,12 +930,10 @@ func (a *App) sidebar(c *ui.Context, p palette) {
 		Background(p.theme.Surface).Children(func() {
 		a.sidebarHeader(c, p, s)
 		ui.Sidebar(c, &a.tabID, func() {
-			for _, tab := range []desktop.Tab{
-				desktop.TabOverview, desktop.TabProcesses, desktop.TabPorts,
-				desktop.TabNetwork, desktop.TabFiles, desktop.TabHosts,
-				desktop.TabSettings,
-			} {
-				a.sidebarItem(c, p, tab)
+			// The order is the model's: a page added to the tabs shows up
+			// here without a second list to keep in step.
+			for i := range desktop.TabIDs {
+				a.sidebarItem(c, p, desktop.Tab(i))
 			}
 		}).Grow(1).Label(s.App.Name)
 	})
@@ -821,9 +1007,6 @@ func (a *App) sidebarHeader(c *ui.Context, p palette, s *i18n.Strings) {
 			ui.Text(c, s.App.Name).FontSize(16).Bold().Grow(1)
 			toggle()
 		})
-		// The tagline keeps the row's full width: between the mark and the
-		// toggle it would be clipped by the narrower sidebar.
-		ui.Text(c, s.App.Tagline).FontSize(11).TextColor(p.muted()).SingleLine()
 	})
 }
 
@@ -867,6 +1050,8 @@ func (a *App) pageTitle(tab desktop.Tab) string {
 		return s.Pages.Files
 	case desktop.TabHosts:
 		return s.Pages.Hosts
+	case desktop.TabSSH:
+		return s.Pages.SSH
 	case desktop.TabSettings:
 		return s.Pages.Settings
 	default:
@@ -1003,16 +1188,50 @@ func (a *App) headingActions(c *ui.Context, p palette) {
 	})
 }
 
-// showToast raises a message about what an action just did.
-//
-// It is held until a frame can show it, because a toast is a window
-// overlay: MyGo shows it while the view builds, and an action runs after
-// that.
-func (a *App) showToast(message string) {
+// notify raises a message about what an action just did. It is held until
+// a frame can show it, because a toast is a window overlay: MyGo shows it
+// while the view builds, and an action runs after that.
+func (a *App) notify(kind, message string) {
 	if message == "" {
 		return
 	}
-	a.toast = message
+	timeout := 4 * time.Second
+	if kind == "error" {
+		timeout = 8 * time.Second
+	}
+	a.lastMessage = message
+	// One toast per kind: a burst of copies replaces its own message rather
+	// than stacking a wall of them over the page.
+	a.notices = append(a.notices, ui.Toast{
+		ID:      "notice-" + kind,
+		Title:   message,
+		Type:    kind,
+		Timeout: timeout,
+	})
+}
+
+func (a *App) notifySuccess(message string) { a.notify("success", message) }
+func (a *App) notifyInfo(message string)    { a.notify("info", message) }
+func (a *App) notifyError(message string)   { a.notify("error", message) }
+
+// showAlert raises a message that must be acknowledged, for a security
+// event a toast could pass by.
+func (a *App) showAlert(title, message string) {
+	a.alertOpen = true
+	a.alertTitle = title
+	a.alertMessage = message
+}
+
+// securityAlert draws the alert the page raised, above its dialogs.
+func (a *App) securityAlert(c *ui.Context) {
+	if !a.alertOpen {
+		return
+	}
+	open := true
+	ui.AlertDialog(c, &open, a.alertTitle, a.alertMessage, a.strings.Common.Close)
+	if !open {
+		a.alertOpen = false
+	}
 }
 
 func (a *App) body(c *ui.Context, p palette) {
@@ -1029,6 +1248,8 @@ func (a *App) body(c *ui.Context, p palette) {
 		a.filesPage(c, p)
 	case desktop.TabHosts:
 		a.hostsPage(c, p)
+	case desktop.TabSSH:
+		a.sshPage(c, p)
 	case desktop.TabSettings:
 		a.settingsPage(c, p)
 	}

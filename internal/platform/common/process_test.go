@@ -561,6 +561,29 @@ func TestListProcessesSkipsVanishedProcesses(t *testing.T) {
 	}
 }
 
+// A scan refused for every process read nothing: that is a failure, not a
+// partial answer a script would read as an empty machine.
+func TestListProcessesWhereEveryProcessIsRefusedIsAFailure(t *testing.T) {
+	refusal := domain.ErrPermissionDenied
+	provider := &ProcessProvider{
+		source:  &fakeProcessSource{pids: []int32{1, 2}, newErr: refusal, totalMemory: 1000},
+		workers: 1,
+	}
+	processes, err := provider.ListProcesses(context.Background())
+	if err == nil {
+		t.Fatal("error = nil, want the refusal")
+	}
+	if errors.Is(err, domain.ErrPartialResult) {
+		t.Fatalf("error = %v, want a failure rather than a partial result", err)
+	}
+	if !errors.Is(err, refusal) {
+		t.Fatalf("error = %v, want it to carry the refusal", err)
+	}
+	if len(processes) != 0 {
+		t.Fatalf("processes = %#v, want none", processes)
+	}
+}
+
 func TestListProcessesReadsTotalMemoryOnce(t *testing.T) {
 	source := &fakeProcessSource{
 		pids: []int32{20, 10},

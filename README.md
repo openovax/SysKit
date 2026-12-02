@@ -43,9 +43,11 @@ exports; it does not kill processes, close handles, unlock files or
 elevate itself. The desktop window can end a process the current user
 owns, or — on Windows — release a file by closing one of its handles,
 each after a confirmation; its Hosts page can also save an edited hosts
-file, and that one save asks the system for elevation — see
-[Desktop app](#desktop-app). A system tool that changes state before it
-can explain it is harder to trust than one that only reports.
+file, and that one save asks the system for elevation; and its SSH page
+generates new keys in a directory it manages, with every other key shown
+read-only — see [Desktop app](#desktop-app). A system tool that changes
+state before it can explain it is harder to trust than one that only
+reports.
 
 `syskit doctor` probes what this build may do on this machine, with the
 evidence, so that "no such process" and "not allowed to see it" are told
@@ -154,11 +156,11 @@ answer from a partial one:
 
 ## Desktop app
 
-`make run-gui`, or `bin/syskit-gui`. The sidebar has seven pages: Overview,
-Processes, Ports, Network, Files, Hosts, Settings. The Files page answers
-both questions about what a process holds: its open files and its handles.
-The Hosts page edits the system hosts file, and is the one page that asks
-for elevation, at the save.
+`make run-gui`, or `bin/syskit-gui`. The sidebar has eight pages: Overview,
+Processes, Ports, Network, Files, Hosts, SSH, Settings. The Files page
+answers both questions about what a process holds: its open files and its
+handles. The Hosts page edits the system hosts file, and is the one page
+that asks for elevation, at the save.
 
 - **Refresh follows a clock you own.** Live refresh is on by default every
   2 s, and pauses whenever the window is hidden or in the background; turn
@@ -198,6 +200,24 @@ for elevation, at the save.
   that fails is tried again at the next check. A build that cannot write
   where it is installed, such as one from a package manager, says so
   instead of updating.
+- **SSH keys are listed, generated and bound to hosts.** The page reads
+  `~/.ssh` and the keys it generated under `~/.ssh/syskit`: type, size,
+  SHA256 fingerprint, permissions, and whether ssh-agent holds each. A key
+  is read-only until its edit dialog opens; a generated key is isolated by
+  purpose and readable only by its owner. The Hosts view creates, edits
+  and deletes the Host blocks this tool writes (Host, HostName, User, Port,
+  IdentityFile), binds a key to any block, and adds one `Include` line to
+  `~/.ssh/config` for its own blocks, after a backup; the user's own
+  blocks stay read-only. Passwordless login installs a key on a host only
+  after showing the server key it does not know yet, records that key in
+  known_hosts, and binds it to the host here so ssh and tunnels use it; a
+  check walks the connection step by step with how long each step took.
+  Tunnels of
+  `-L`, `-R` and `-D` are presets the page starts and stops, with the
+  process, its uptime and its last line shown; one that listens beyond
+  loopback asks first, and every tunnel the app started stops with it. Key
+  choices are drop-downs, and a common-commands dialog lists the ssh lines
+  for the usual scenarios, ready to copy.
 - **The window opens where you ask.** A launcher can name the page, or ask
   a question directly: `SysKit --page ports`, `--file /var/log/system.log`,
   `--pid 1234`. An unknown page is an error listing the real ones, not a

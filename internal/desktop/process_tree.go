@@ -50,7 +50,19 @@ func (m *Model) ProcessTree() ProcessTree {
 	ordered := append([]domain.Process(nil), keep...)
 	if order.Column != "" && len(ordered) > 1 {
 		slices.SortStableFunc(ordered, func(a, b domain.Process) int {
-			return processCompare(a, b, order, connections)
+			if compared := processCompare(a, b, order, connections); compared != 0 {
+				return compared
+			}
+			// Equal keys keep one order across frames: the platform's list
+			// order need not be stable, and a tree that reshuffles its
+			// siblings on every refresh is one nobody can read.
+			switch {
+			case a.PID < b.PID:
+				return -1
+			case a.PID > b.PID:
+				return 1
+			}
+			return 0
 		})
 	}
 	return linkProcessTree(ordered, connections, open)
@@ -103,9 +115,13 @@ func withProcessAncestors(rows []domain.Process, matched []domain.Process) ([]do
 			pid = parent.PPID
 		}
 	}
+	// Keep the list's own order: a map walk would shuffle the rows, and
+	// the tree's siblings would follow it.
 	out := make([]domain.Process, 0, len(kept))
-	for _, process := range kept {
-		out = append(out, process)
+	for _, process := range rows {
+		if _, ok := kept[process.PID]; ok {
+			out = append(out, process)
+		}
 	}
 	keys := make([]string, 0, len(open))
 	for key := range open {

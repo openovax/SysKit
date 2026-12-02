@@ -218,6 +218,22 @@ func TestNetworkAdapterPortsUseCaseInsensitiveListenAndKeepAllUDP(t *testing.T) 
 	}
 }
 
+// Two connected UDP sockets on one local port are two rows: the peer is
+// part of a socket's identity.
+func TestNetworkAdapterPortsKeepConnectedUDPPeersApart(t *testing.T) {
+	provider := &NetworkProvider{source: fakeConnectionSource{items: []gnet.ConnectionStat{
+		{Family: uint32(syscall.AF_INET), Type: uint32(syscall.SOCK_DGRAM), Laddr: gnet.Addr{IP: "127.0.0.1", Port: 5000}, Raddr: gnet.Addr{IP: "1.1.1.1", Port: 53}, Pid: 20},
+		{Family: uint32(syscall.AF_INET), Type: uint32(syscall.SOCK_DGRAM), Laddr: gnet.Addr{IP: "127.0.0.1", Port: 5000}, Raddr: gnet.Addr{IP: "8.8.8.8", Port: 53}, Pid: 20},
+	}}}
+	ports, err := provider.ListPorts(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ports) != 2 {
+		t.Fatalf("ports = %#v, want both peers", ports)
+	}
+}
+
 func TestNetworkAdapterConnectionsKeepEstablishedAndClosing(t *testing.T) {
 	provider := &NetworkProvider{source: fakeConnectionSource{items: []gnet.ConnectionStat{
 		{Family: uint32(syscall.AF_INET), Type: uint32(syscall.SOCK_STREAM), Laddr: gnet.Addr{IP: "127.0.0.1", Port: 50000}, Raddr: gnet.Addr{IP: "127.0.0.1", Port: 8080}, Status: "CLOSE_WAIT", Pid: 10},

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/openovax/syskit/internal/domain"
@@ -104,9 +105,26 @@ func sortFileOwners(ctx context.Context, owners []domain.FileOwner) error {
 		if owners[i].Path != owners[j].Path {
 			return owners[i].Path < owners[j].Path
 		}
-		return owners[i].FD < owners[j].FD
+		return compareIDs(owners[i].FD, owners[j].FD) < 0
 	})
 	return sortErr
+}
+
+// compareIDs orders identifiers by number when both are numbers, so that
+// FD 9 comes before FD 10; a value that is not a number keeps text order.
+func compareIDs(a, b string) int {
+	left, leftErr := strconv.Atoi(a)
+	right, rightErr := strconv.Atoi(b)
+	if leftErr == nil && rightErr == nil {
+		switch {
+		case left < right:
+			return -1
+		case left > right:
+			return 1
+		}
+		return 0
+	}
+	return strings.Compare(a, b)
 }
 
 func sortHandles(ctx context.Context, handles []domain.Handle) error {
@@ -122,7 +140,7 @@ func sortHandles(ctx context.Context, handles []domain.Handle) error {
 			return handles[i].PID < handles[j].PID
 		}
 		if handles[i].HandleID != handles[j].HandleID {
-			return handles[i].HandleID < handles[j].HandleID
+			return compareIDs(handles[i].HandleID, handles[j].HandleID) < 0
 		}
 		if handles[i].Type != handles[j].Type {
 			return handles[i].Type < handles[j].Type

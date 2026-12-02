@@ -272,6 +272,35 @@ func TestAPoliteRequestThatFailsOffersTheForcedOne(t *testing.T) {
 	}
 }
 
+// A platform that has no polite request still lets the person end the
+// process: the answer is the forced confirmation, not a refusal.
+func TestAPlatformWithoutAPoliteRequestOffersTheForcedOne(t *testing.T) {
+	h := newHarness(t, nil)
+	h.system.mu.Lock()
+	h.system.terminateErr = domain.ErrUnsupportedTermination
+	h.system.mu.Unlock()
+
+	openConfirmation(h)
+	if err := h.clickKillConfirm(); err != nil {
+		t.Fatalf("confirm: %v", err)
+	}
+	h.settle(t)
+
+	if h.app.pendingKill == nil {
+		t.Fatal("the forced request was not offered where no polite one exists")
+	}
+	if !h.app.killForce {
+		t.Error("the reopened confirmation is not the forced one")
+	}
+	texts := strings.Join(h.texts(), " ")
+	if !strings.Contains(texts, "Forcing it may corrupt") {
+		t.Errorf("the forced confirmation does not warn: %v", h.texts())
+	}
+	if !strings.Contains(lastNotice(h.app), "no polite request") {
+		t.Errorf("the notice does not say why the polite request was skipped: %q", lastNotice(h.app))
+	}
+}
+
 // openConfirmation puts a process on screen and opens the dialog for it.
 //
 // The process is registered with the platform as well as the model: ending

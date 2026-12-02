@@ -14,9 +14,9 @@ import (
 //
 // Windows has no polite signal: a console program would take
 // CTRL_BREAK_EVENT, but a windowed one only ends when it closes its own
-// window, which needs a message loop SysKit does not own. So both kinds
-// call TerminateProcess, and the service tells the person that the polite
-// request is not available here rather than pretending it was.
+// window, which needs a message loop SysKit does not own. An asked
+// termination is therefore reported as unsupported, and the view offers
+// the forced one, which calls TerminateProcess.
 func signalProcess(pid int32, kind domain.TerminationKind) error {
 	if kind == domain.TerminateAsk {
 		return domain.ErrUnsupportedTermination

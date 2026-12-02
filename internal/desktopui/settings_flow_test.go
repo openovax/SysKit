@@ -96,7 +96,7 @@ func TestLanguageAndThemeAreRememberedInTheSettings(t *testing.T) {
 	store := config.Store{Path: filepath.Join(dir, "config.yaml")}
 	h := newHarness(t, func(h *harness) { h.app.Store = store })
 
-	h.app.setLanguage(i18n.Chinese)
+	h.app.SetLanguage(i18n.Chinese)
 	h.app.theme = config.ThemeDark
 	h.app.persistSettings()
 
@@ -109,6 +109,44 @@ func TestLanguageAndThemeAreRememberedInTheSettings(t *testing.T) {
 	}
 	if loaded.Theme != config.ThemeDark {
 		t.Errorf("theme %q, want dark", loaded.Theme)
+	}
+}
+
+// Following the system takes the first language this app has, in the
+// user's order; English is the fallback when none matches.
+func TestPreferredLanguagePicksTheFirstLanguageTheAppHas(t *testing.T) {
+	tests := []struct {
+		tags []string
+		want i18n.Language
+	}{
+		{[]string{"de-DE", "zh-Hans-CN", "en-US"}, i18n.Chinese},
+		{[]string{"de-DE", "en-GB"}, i18n.English},
+		{[]string{"fr-FR"}, i18n.English},
+		{nil, i18n.English},
+	}
+	for _, tt := range tests {
+		if got := preferredLanguage(tt.tags); got != tt.want {
+			t.Errorf("preferredLanguage(%q) = %v, want %v", tt.tags, got, tt.want)
+		}
+	}
+}
+
+// A language nobody chose is saved unset, so the next launch follows the
+// user's languages again rather than pinning today's choice.
+func TestAnUnchosenLanguageIsSavedAsUnset(t *testing.T) {
+	dir := t.TempDir()
+	store := config.Store{Path: filepath.Join(dir, "config.yaml")}
+	h := newHarness(t, func(h *harness) { h.app.Store = store })
+
+	h.app.ApplySettings(config.Default())
+	h.app.persistSettings()
+
+	loaded, err := store.Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if loaded.Language != "" {
+		t.Errorf("language %q, want it left unset", loaded.Language)
 	}
 }
 
@@ -155,7 +193,7 @@ func TestAFailedSettingsSaveIsReported(t *testing.T) {
 	h.app.Store = config.Store{Path: filepath.Join(blocker, "config.yaml")}
 
 	h.app.persistSettings()
-	if h.app.toast == "" {
+	if lastNotice(h.app) == "" {
 		t.Fatal("a settings save that failed was not reported")
 	}
 }

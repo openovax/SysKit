@@ -79,6 +79,11 @@ func (a *App) section() sectionView {
 			Rows: len(a.hostsDrafts), State: a.hostsState, Err: a.hostsErr,
 			CollectedAt: a.hostsAt, Complete: true, Loaded: a.hostsLoaded,
 		}
+	case desktop.TabSSH:
+		return sectionView{
+			Rows: len(a.sshKeys), State: a.sshState, Err: a.sshErr,
+			CollectedAt: a.sshAt, Complete: true, Loaded: a.sshLoaded,
+		}
 	default:
 		// Settings inspects nothing.
 		return sectionView{State: desktop.StateIdle}

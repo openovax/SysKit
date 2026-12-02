@@ -53,20 +53,26 @@ func (a *App) appearanceSection(c *ui.Context, p palette, s *i18n.Strings) {
 		})
 
 		field(c, p, s.Settings.Language, s.Settings.LanguageHint, func() {
-			labels := make([]string, len(i18n.Languages))
+			labels := make([]string, len(i18n.Languages)+1)
+			labels[0] = s.Settings.LanguageSystem
 			current := 0
 			for i, language := range i18n.Languages {
-				labels[i] = language.Name()
-				if language == a.language {
-					current = i
+				labels[i+1] = language.Name()
+				if a.languageChosen && language == a.language {
+					current = i + 1
 				}
 			}
 			chosen := current
 			segmented(c, p, &chosen, s.Settings.Language, labels...).OnChange(func() {
-				if chosen >= 0 && chosen < len(i18n.Languages) {
-					a.SetLanguage(i18n.Languages[chosen])
-					a.persistSettings()
+				switch {
+				case chosen == 0:
+					a.FollowSystemLanguage()
+				case chosen > 0 && chosen <= len(i18n.Languages):
+					a.SetLanguage(i18n.Languages[chosen-1])
+				default:
+					return
 				}
+				a.persistSettings()
 			})
 		})
 	})
@@ -168,8 +174,14 @@ func (a *App) persistSettings() {
 	if a.Store.Path == "" {
 		return
 	}
-	if err := a.Store.Save(a.Settings(config.Default())); err != nil {
-		a.showToast(fmt.Sprintf(a.strings.Settings.SaveFailed, err))
+	// An app that never loaded a file has no base to keep; defaults carry
+	// the window size the file will be validated against.
+	base := a.settingsBase
+	if base.Window.Width <= 0 {
+		base = config.Default()
+	}
+	if err := a.Store.Save(a.Settings(base)); err != nil {
+		a.notifyError(fmt.Sprintf(a.strings.Settings.SaveFailed, err))
 	}
 }
 

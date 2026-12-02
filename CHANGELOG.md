@@ -7,6 +7,81 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Messages are raised as toasts rather than page-level or in-dialog notice
+  lines: successes show for a few seconds, errors stay longer and pause on
+  hover. A changed server key raises an alert that must be acknowledged.
+  Confirmations stay dialogs, and state such as a tunnel's status or a
+  key's permissions stays where it is.
+
+### Added
+
+- An SSH page lists the machine's keys with their type, size, SHA256
+  fingerprint, permissions and ssh-agent state, and generates isolated
+  ed25519 or RSA keys per purpose under `~/.ssh/syskit`, readable only by
+  their owner. Keys it did not generate are read-only until the edit
+  dialog opens; there a key's name, comment, passphrase and permissions
+  can change, every in-place rewrite keeps a timestamped copy of the key
+  it replaced, a rename follows through to tunnel presets, a rename or
+  delete is refused while the user's own config names the key, and it can
+  be deleted after such a backup. An
+  encrypted key keeps its passphrase unless a new one replaces it or the
+  dialog's remove-passphrase option drops it. The Hosts view lists the
+  blocks of `~/.ssh/config` and of the file this tool writes: it creates,
+  edits and deletes its own blocks (Host, HostName, User, Port,
+  IdentityFile), binds a key to any block, and leaves the user's own
+  blocks read-only apart from one Include line it adds to that file, after
+  a backup. The same view sets up passwordless login: it checks the server
+  key against known_hosts, shows a key it does not know before it is
+  trusted, refuses one that changed, appends the public key once, records
+  the server key in known_hosts, and binds that key to the host locally so
+  ssh uses it; it then verifies the setup with a key-only connection and
+  says whether that worked. The check starts on the host's bound key
+  with the password empty, so starting it checks the key login. It walks a connection step by step —
+  resolve, connect, handshake, authenticate — with how long each took, in
+  full and copyable, and names an unrecorded server key instead of
+  offering an install. Tunnels of `-L`, `-R` and `-D`
+  are presets the page lists with their kind in a column and starts and
+  stops: it refuses a bind port already in
+  use, asks before a tunnel listens beyond loopback, shows the process,
+  its uptime and its last stderr line, and stops every tunnel it started
+  when the app quits; a login the server refuses or a host key it does not
+  know is named as such, pointing at passwordless setup or a check,
+  and a log dialog shows a tunnel's whole command and output, ready to
+  copy, with a test that dials a local listening port (a remote tunnel
+  explains why it cannot be dialled here), reachable from the row and
+  from the log dialog. Preset ports are checked before they are stored. Key choices are drop-downs, and a
+  common-commands dialog lists the ssh lines for generating a key,
+  installing one, logging in, forwarding locally, remotely and
+  dynamically, keeping a connection alive, and reading the effective
+  config, each ready to copy.
+
+### Fixed
+
+- Ending a process works on Windows: the confirmation offers the forced
+  quit instead of only saying the polite request is unavailable, and
+  ending a group of processes succeeds rather than failing each one.
+- The interface follows the system language on a first run and can be set
+  back to it; a language nobody chose is no longer saved as English.
+- Changing any setting keeps the remembered window size instead of
+  rewriting it to the default.
+- A copy button reports only a copy that happened, and names what it
+  copied rather than its whole value.
+- The process tree folds the branches a search opened once the search
+  changes, so the tree returns to what the person left open.
+- File descriptors and handle numbers sort by value, so 9 comes before 10.
+- The overview states the TCP port count once instead of repeating it as a
+  "listening" count in the card and the CLI.
+- Exporting the process table reads the command lines of every row without
+  freezing the window.
+- On macOS a failing `ps` is not retried for every process in a scan, and
+  an `lsof` warning no longer drops the whole port list.
+- A process scan in which every row was refused fails, and the CLI exits
+  non-zero, instead of reporting an empty machine as a partial success.
+- A detail read no longer moves the list's sampling baseline, and one that
+  arrives after its row left the list is dropped.
+
 ## [0.4.0] - 2026-12-01
 
 ### Added

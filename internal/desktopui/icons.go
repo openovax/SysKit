@@ -26,6 +26,7 @@ var (
 	iconProcess  *ui.SVG
 	iconNetwork  *ui.SVG
 	iconHandle   *ui.SVG
+	iconTerminal *ui.SVG
 	iconOverview *ui.SVG
 	iconChevron  *ui.SVG
 	iconSidebar  *ui.SVG
@@ -50,6 +51,7 @@ func icons() {
 		iconProcess = icon(`<rect x="1.5" y="2.5" width="13" height="9" rx="1"/><path d="M5.5 14.5h5"/><path d="M8 11.5v3"/>`)
 		iconNetwork = icon(`<circle cx="8" cy="8" r="6"/><path d="M2 8h12"/><path d="M8 2c2 2 2 10 0 12M8 2c-2 2-2 10 0 12"/>`)
 		iconHandle = icon(`<path d="M6.5 9.5 9.5 6.5"/><path d="M7 4.5l1-1a2.8 2.8 0 0 1 4 4l-1 1"/><path d="M9 11.5l-1 1a2.8 2.8 0 0 1-4-4l1-1"/>`)
+		iconTerminal = icon(`<path d="M2 3.5h12v9H2z"/><path d="M4.5 6.5l2 1.5-2 1.5"/><path d="M8.5 9.5h3"/>`)
 		iconOverview = icon(`<rect x="1.5" y="1.5" width="5.5" height="5.5" rx="1"/><rect x="9" y="1.5" width="5.5" height="5.5" rx="1"/><rect x="1.5" y="9" width="5.5" height="5.5" rx="1"/><rect x="9" y="9" width="5.5" height="5.5" rx="1"/>`)
 		iconChevron = icon(`<path d="M6 4l4 4-4 4"/>`)
 		iconCopy = icon(`<rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/>`)
@@ -95,6 +97,8 @@ func pageIcon(id string) *ui.SVG {
 		return iconFile
 	case "hosts":
 		return iconFile
+	case "ssh":
+		return iconTerminal
 	case "handles":
 		return iconHandle
 	case "settings":

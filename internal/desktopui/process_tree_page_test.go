@@ -47,6 +47,26 @@ func TestProcessTreeOpensFolded(t *testing.T) {
 	}
 }
 
+// A cleared search folds what it opened: the tree returns to the roots the
+// person left open, not to every branch the last search passed through.
+func TestClearingASearchFoldsWhatItOpened(t *testing.T) {
+	h := loadProcessTree(t)
+	h.app.Model.SetSearch("builder")
+	h.tester.Frame()
+	if !h.hasText("builder") {
+		t.Fatalf("the searched tree does not show the match: %v", h.texts())
+	}
+
+	h.app.Model.SetSearch("")
+	h.tester.Frame()
+	if !h.hasText("init") {
+		t.Fatalf("the root is missing after the search cleared: %v", h.texts())
+	}
+	if h.hasText("shell") || h.hasText("builder") {
+		t.Errorf("the cleared search left its folders open: %v", h.texts())
+	}
+}
+
 // The list shows the same rows flat, for finding one by eye.
 func TestProcessListShowsEveryRow(t *testing.T) {
 	h := loadProcessTree(t)

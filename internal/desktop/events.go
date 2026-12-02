@@ -169,6 +169,9 @@ func (m *Model) Apply(event Event) {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.applied == nil {
+		m.applied = make(map[Kind]uint64)
+	}
 
 	// A collection's steps are ordered by generation: one a newer
 	// collection superseded may still be in flight, and applying it would
@@ -244,10 +247,25 @@ func (m *Model) applyProcessDetail(result domain.Result[*domain.Process]) {
 		return
 	}
 	process := *result.Data
+	identity := processIdentity(process)
+	// A detail read can land after the list that asked for it was replaced.
+	// The read describes a row only while that row, same process and same
+	// start, is still in the list; a PID reuse would otherwise leave an old
+	// program's details under an identity the page no longer shows.
+	inList := false
+	for _, row := range m.processes.Rows {
+		if processIdentity(row) == identity {
+			inList = true
+			break
+		}
+	}
+	if !inList {
+		return
+	}
 	if m.processDetails == nil {
 		m.processDetails = make(map[string]domain.Process)
 	}
-	m.processDetails[processIdentity(process)] = process
+	m.processDetails[identity] = process
 }
 
 func (m *Model) startLoading(kind Kind) {

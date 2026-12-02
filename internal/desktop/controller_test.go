@@ -426,6 +426,19 @@ func TestApplyOfACollectedEventFillsTheModel(t *testing.T) {
 	}
 }
 
+// A Model built as a field rather than by NewModel still takes events: the
+// generation table is made on first use.
+func TestAZeroModelAppliesAnEvent(t *testing.T) {
+	var model Model
+	model.Apply(ProcessesLoadedEvent{
+		Gen:    1,
+		Result: domain.Result[[]domain.Process]{Complete: true, Data: []domain.Process{{PID: 10, Name: "node"}}},
+	})
+	if got := model.Processes(); got.State != StateReady {
+		t.Fatalf("state %q, want ready", got.State)
+	}
+}
+
 func TestANewerRefreshSupersedesAnOlderOne(t *testing.T) {
 	controller, system, recorder := newTestController(t)
 	gate := make(chan struct{})

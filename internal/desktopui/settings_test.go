@@ -45,6 +45,28 @@ func TestApplySettingsSetsModelAndSaves(t *testing.T) {
 	}
 }
 
+// A settings click writes the settings it changed, not a fresh default: the
+// remembered window size must survive a theme change made on that page.
+func TestASettingsChangeKeepsTheWindowSizeItLoaded(t *testing.T) {
+	dir := t.TempDir()
+	store := config.Store{Path: filepath.Join(dir, "config.yaml")}
+	h := newHarness(t, func(h *harness) { h.app.Store = store })
+
+	settings := config.Default()
+	settings.Window.Width = 900
+	settings.Window.Height = 640
+	h.app.ApplySettings(settings)
+	h.app.persistSettings()
+
+	loaded, err := store.Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if loaded.Window.Width != 900 || loaded.Window.Height != 640 {
+		t.Errorf("window %dx%d, want the 900x640 it loaded", loaded.Window.Width, loaded.Window.Height)
+	}
+}
+
 func TestSettingsWithNoStoreAreKeptInMemory(t *testing.T) {
 	h := newHarness(t, nil)
 	h.app.Model.SetAutoRefresh(true)
@@ -129,7 +151,12 @@ func TestExportingTheProcessTableReadsTheCommandLinesItWrites(t *testing.T) {
 	if err := h.tester.Click("Export CSV"); err != nil {
 		t.Fatalf("click Export CSV: %v", err)
 	}
-	h.tester.Frame()
+	// The export reads the full list off the frame, so the count follows the
+	// click rather than the click's own frame.
+	deadline := time.Now().Add(2 * time.Second)
+	for h.system.fullProcessScanCount() == 0 && time.Now().Before(deadline) {
+		time.Sleep(2 * time.Millisecond)
+	}
 	if got := h.system.fullProcessScanCount(); got != 1 {
 		t.Errorf("%d command-line reads for the export, want 1", got)
 	}

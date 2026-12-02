@@ -128,6 +128,29 @@ func TestAFullReadIsAskedOnceAndDroppedWithItsList(t *testing.T) {
 	}
 }
 
+// A read that lands after the list dropped its row has nobody to describe:
+// keeping it would put an old program's details under a row the page no
+// longer holds.
+func TestALateFullReadIsDropped(t *testing.T) {
+	model := loadedProcesses(t, testProcesses())
+	model.Apply(ProcessesLoadedEvent{
+		Gen: 2,
+		Result: domain.Result[[]domain.Process]{
+			Complete: true,
+			Data:     []domain.Process{{PID: 20, Name: "other"}},
+		},
+	})
+	model.Apply(ProcessDetailLoadedEvent{
+		Gen: 1,
+		Result: domain.Result[*domain.Process]{Data: &domain.Process{
+			PID: 10, Name: "node", Cmdline: "node server.js",
+		}},
+	})
+	if _, ok := model.ProcessDetail("10"); ok {
+		t.Error("a full read for a row no longer listed was kept")
+	}
+}
+
 func TestApplyMarksSectionReadyWithProvenance(t *testing.T) {
 	model := loadedProcesses(t, testProcesses())
 	section := model.Processes()

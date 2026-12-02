@@ -24,6 +24,9 @@ type Container struct {
 	// Hosts reads and writes the system hosts file. Writing asks the system
 	// for the privileges it needs; it is nil on a platform with no provider.
 	Hosts *service.HostsService
+	// SSH reads the user's ssh keys and generates isolated ones; it is nil
+	// on a platform with no provider.
+	SSH *service.SSHService
 }
 
 func NewContainer() *Container {
@@ -37,6 +40,10 @@ func NewContainerWithSystem(system ports.System) *Container {
 	if provider, ok := system.(ports.HostsProvider); ok {
 		hosts = service.NewHostsService(provider)
 	}
+	var sshFiles *service.SSHService
+	if provider, ok := system.(ports.SSHProvider); ok {
+		sshFiles = service.NewSSHService(provider)
+	}
 	return &Container{
 		Processes:             processes,
 		Network:               service.NewNetworkService(system, processes),
@@ -47,5 +54,6 @@ func NewContainerWithSystem(system ports.System) *Container {
 		Terminator:            service.NewTerminator(system),
 		CanReleaseFileHandles: canReleaseHandles,
 		Hosts:                 hosts,
+		SSH:                   sshFiles,
 	}
 }

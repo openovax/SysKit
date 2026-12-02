@@ -209,7 +209,11 @@ sendPIDs:
 	sort.Slice(processes, func(i, j int) bool {
 		return processes[i].PID < processes[j].PID
 	})
-	if err := SummarizeReadErrors("process scan", readErrors); err != nil {
+	// A scan that read nothing because every process was refused is a
+	// failure, not a partial answer: a script told "partial" would report
+	// an empty machine as a successful scan.
+	partial := len(processes) > 0
+	if err := SummarizeScanErrors("process scan", readErrors, partial); err != nil {
 		return processes, err
 	}
 	return processes, nil

@@ -93,7 +93,7 @@ func (a *App) applyReleaseResult(owner domain.FileOwner, err error) {
 func (a *App) applyReleaseResultLocked(owner domain.FileOwner, err error) {
 	s := a.strings
 	if err == nil {
-		a.showToast(fmt.Sprintf(s.Release.Succeeded, owner.Process, owner.Path, owner.PID))
+		a.notifySuccess(fmt.Sprintf(s.Release.Succeeded, owner.Process, owner.Path, owner.PID))
 		// The handle is gone, so the row is stale: collect again rather than
 		// show an owner that no longer holds the file.
 		a.Refresh()
@@ -103,14 +103,14 @@ func (a *App) applyReleaseResultLocked(owner domain.FileOwner, err error) {
 	// its own words, as the kill dialog does.
 	switch {
 	case errors.Is(err, service.ErrReleasingSelf):
-		a.showToast(s.Release.Self)
+		a.notifyError(s.Release.Self)
 	case errors.Is(err, domain.ErrNotOwned):
-		a.showToast(s.Release.NotOwned)
+		a.notifyError(s.Release.NotOwned)
 	case errors.Is(err, domain.ErrUnsupported):
-		a.showToast(s.Release.Unsupported)
+		a.notifyError(s.Release.Unsupported)
 	case errors.Is(err, domain.ErrStaleFileHandle):
-		a.showToast(s.Release.Stale)
+		a.notifyError(s.Release.Stale)
 	default:
-		a.showToast(fmt.Sprintf(s.Release.Failed, err))
+		a.notifyError(fmt.Sprintf(s.Release.Failed, err))
 	}
 }

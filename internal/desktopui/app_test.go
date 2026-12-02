@@ -336,6 +336,9 @@ func (h *harness) tick(t *testing.T) {
 	h.settle(t)
 }
 
+// lastNotice is the message the page raised last.
+func lastNotice(a *App) string { return a.lastMessage }
+
 func (h *harness) hasText(want string) bool {
 	for _, text := range h.texts() {
 		if text == want {
@@ -343,6 +346,18 @@ func (h *harness) hasText(want string) bool {
 		}
 	}
 	return false
+}
+
+// clickSSHView chooses one of the SSH page's view switches. Its labels can
+// also name a sidebar page, so the radio is found by role, not by text.
+func (h *harness) clickSSHView(t *testing.T, label string) {
+	t.Helper()
+	info, ok := h.tester.AccessByRole(ui.RoleRadio, label)
+	if !ok {
+		t.Fatalf("no ssh view %q: %v", label, h.texts())
+	}
+	h.tester.ClickAt(info.Bounds.X+info.Bounds.W/2, info.Bounds.Y+info.Bounds.H/2)
+	h.tester.Frame()
 }
 
 func (h *harness) click(t *testing.T, label string) {
@@ -397,6 +412,23 @@ func TestSidebarSwitchesPagesAndCollectsThatPageOnly(t *testing.T) {
 	h.settle(t)
 	if !h.hasText("ESTABLISHED") {
 		t.Errorf("no connection state on the network page: %v", h.texts())
+	}
+}
+
+func TestTheSidebarListsEveryPageAndOpensTheSSHPage(t *testing.T) {
+	h := newHarness(t, nil)
+	for i := range desktop.TabIDs {
+		title := h.app.pageTitle(desktop.Tab(i))
+		if !h.hasText(title) {
+			t.Errorf("the sidebar has no item for %q: %v", title, h.texts())
+		}
+	}
+
+	h.click(t, h.app.pageTitle(desktop.TabSSH))
+	h.app.Refresh()
+	h.settle(t)
+	if tab := h.app.Model.Tab(); tab != desktop.TabSSH {
+		t.Errorf("clicking SSH opened %q, want ssh", tab.ID())
 	}
 }
 

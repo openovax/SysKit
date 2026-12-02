@@ -68,6 +68,19 @@ exit "$SYSKIT_TEST_LSOF_EXIT"
 	t.Setenv("SYSKIT_TEST_LSOF_EXIT", fmt.Sprint(exitCode))
 }
 
+// lsof can warn (a stale mount, say) and still list what it could: the
+// warning is not a reason to drop the whole table.
+func TestDarwinNetworkProviderKeepsOutputBehindAWarning(t *testing.T) {
+	installFakeLsof(t, representativeLsofOutput, "lsof: WARNING: can't stat() stale mount\n", 0)
+	connections, err := NewNetworkProvider().ListConnections(context.Background())
+	if err != nil {
+		t.Fatalf("connections: %v", err)
+	}
+	if len(connections) == 0 {
+		t.Fatal("the listed connections were dropped for a warning")
+	}
+}
+
 func TestDarwinNetworkProviderPreservesLsofFailures(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -92,11 +105,6 @@ func TestDarwinNetworkProviderPreservesLsofFailures(t *testing.T) {
 			stdout:   representativeLsofOutput,
 			exitCode: 1,
 			wantText: "exit status 1",
-		},
-		{
-			name:     "stderr with zero exit",
-			stderr:   "lsof: warning\n",
-			wantText: "lsof: warning",
 		},
 	}
 	for _, tt := range tests {

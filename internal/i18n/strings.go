@@ -60,7 +60,6 @@ type Strings struct {
 	// App is the window's own words.
 	App struct {
 		Name     string
-		Tagline  string
 		Settings string
 	}
 
@@ -81,6 +80,7 @@ type Strings struct {
 		Network   string
 		Files     string
 		Hosts     string
+		SSH       string
 		Handles   string
 		Settings  string
 	}
@@ -126,7 +126,6 @@ type Strings struct {
 		TCPPorts           string
 		UDPPorts           string
 		Connections        string
-		Listening          string
 		TopMemory          string
 		TopCPU             string
 		TopDisk            string
@@ -268,6 +267,178 @@ type Strings struct {
 		DiscardMessage        string
 	}
 
+	// SSH is the page that lists the user's ssh keys and generates
+	// isolated ones for the services they use.
+	SSH struct {
+		Path                   string
+		Reload                 string
+		Generate               string
+		Name                   string
+		Managed                string
+		Type                   string
+		Fingerprint            string
+		Permissions            string
+		Agent                  string
+		CopyPublic             string
+		CommandTitle           string
+		CommonCommands         string
+		CommonHint             string
+		CmdGenerate            string
+		CmdInstall             string
+		CmdLogin               string
+		CmdLocal               string
+		CmdRemote              string
+		CmdDynamic             string
+		CmdKeepAlive           string
+		CmdEffective           string
+		Empty                  string
+		EmptyHint              string
+		Unavailable            string
+		LoadFailed             string
+		GenerateTitle          string
+		Purpose                string
+		PurposeHint            string
+		Algorithm              string
+		Comment                string
+		CommentHint            string
+		Passphrase             string
+		PassphraseHint         string
+		Create                 string
+		GeneratedTitle         string
+		GeneratedHint          string
+		NameInvalid            string
+		NameExists             string
+		AlgorithmRefused       string
+		GenerateFailed         string
+		Encrypted              string
+		PermOwner              string
+		PermOpen               string
+		PermUnknown            string
+		AgentHeld              string
+		AgentNot               string
+		AgentUnknown           string
+		Keys                   string
+		Hosts                  string
+		Edit                   string
+		EditTitle              string
+		NewName                string
+		NewNameHint            string
+		OldPassphrase          string
+		OldPassphraseHint      string
+		NewPassphrase          string
+		NewPassphraseHint      string
+		NewPassphraseKeep      string
+		RemovePassphrase       string
+		PassphraseNeeded       string
+		Optional               string
+		Save                   string
+		FixPermissions         string
+		DeleteConfirm          string
+		KeyInUse               string
+		KeyReferenced          string
+		KeyUsedByTunnel        string
+		HostUsedByTunnel       string
+		PassphraseWrong        string
+		EditFailed             string
+		Saved                  string
+		Deleted                string
+		ConfigPath             string
+		Bind                   string
+		Unbind                 string
+		Bound                  string
+		Unbound                string
+		HostInvalid            string
+		BindWildcard           string
+		HostCol                string
+		HostNameCol            string
+		IdentityCol            string
+		UserCol                string
+		PortCol                string
+		NoHosts                string
+		NoHostsHint            string
+		NewHost                string
+		EditHost               string
+		HostExists             string
+		NoKey                  string
+		DeleteHostTitle        string
+		DeleteHostConfirm      string
+		HostsManagedHint       string
+		BindTitle              string
+		BindIncludeNote        string
+		BindFailed             string
+		BindRemoteHint         string
+		TunnelAuthHint         string
+		TunnelAuthFailed       string
+		TunnelHostKeyFailed    string
+		UnbindConfirmTitle     string
+		UnbindConfirm          string
+		Passwordless           string
+		Diagnose               string
+		DiagnoseHint           string
+		RemoteTitle            string
+		DiagnoseTitle          string
+		DiagnoseHostKeyUnknown string
+		AlertTitle             string
+		RemoteUser             string
+		RemoteKey              string
+		RemotePassword         string
+		RemotePassphrase       string
+		RemoteConnect          string
+		RemoteRun              string
+		RemoteFingerprint      string
+		RemoteTrust            string
+		RemoteChanged          string
+		RemoteInstalled        string
+		RemoteVerified         string
+		RemoteVerifyFailed     string
+		RemoteVerifyUnknown    string
+		RemoteFailed           string
+		RemoteNoKeys           string
+		RemoteAuthMissing      string
+		SelectedKey            string
+		StepResolve            string
+		StepConnect            string
+		StepHandshake          string
+		StepAuth               string
+		Tunnels                string
+		NewTunnel              string
+		TunnelLog              string
+		TunnelLogTitle         string
+		NoLog                  string
+		TunnelTest             string
+		TunnelTestOK           string
+		TunnelTestFailed       string
+		TunnelTestRemoteHint   string
+		TunnelTestNotRunning   string
+		Kind                   string
+		TunnelLocal            string
+		TunnelRemote           string
+		TunnelDynamic          string
+		BindAddress            string
+		Target                 string
+		TunnelHost             string
+		Start                  string
+		Stop                   string
+		Running                string
+		Stopped                string
+		LastLine               string
+		NoTunnels              string
+		NoTunnelsHint          string
+		DeleteTunnelTitle      string
+		DeleteTunnelConfirm    string
+		ExposeTitle            string
+		ExposeBody             string
+		ExposeAccept           string
+		TunnelFailed           string
+		TunnelNameTaken        string
+		TunnelRunning          string
+		TunnelPortInUse        string
+		EditTunnel             string
+		TunnelStarted          string
+		TunnelStopped          string
+		TunnelExited           string
+	}
+
 	// Handles is the page that lists what a process holds.
 	Handles struct {
 		Load    string
@@ -318,28 +489,29 @@ type Strings struct {
 
 	// Settings is the preferences page.
 	Settings struct {
-		Title        string
-		Appearance   string
-		Theme        string
-		ThemeSystem  string
-		ThemeLight   string
-		ThemeDark    string
-		Language     string
-		LanguageHint string
-		Data         string
-		Refresh      string
-		RefreshHint  string
-		RefreshOff   string
-		Seconds      string
-		About        string
-		Version      string
-		Platform     string
-		Build        string
-		ConfigPath   string
-		Updates      string
-		UpdatesHint  string
-		CheckUpdates string
-		SaveFailed   string
+		Title          string
+		Appearance     string
+		Theme          string
+		ThemeSystem    string
+		ThemeLight     string
+		ThemeDark      string
+		Language       string
+		LanguageHint   string
+		LanguageSystem string
+		Data           string
+		Refresh        string
+		RefreshHint    string
+		RefreshOff     string
+		Seconds        string
+		About          string
+		Version        string
+		Platform       string
+		Build          string
+		ConfigPath     string
+		Updates        string
+		UpdatesHint    string
+		CheckUpdates   string
+		SaveFailed     string
 	}
 
 	// Common is what several places say.
@@ -380,11 +552,9 @@ func For(language Language) *Strings {
 var english = Strings{
 	App: struct {
 		Name     string
-		Tagline  string
 		Settings string
 	}{
 		Name:     "SysKit",
-		Tagline:  "Processes, ports and files",
 		Settings: "Settings",
 	},
 	Tray: struct {
@@ -405,6 +575,7 @@ var english = Strings{
 		Network   string
 		Files     string
 		Hosts     string
+		SSH       string
 		Handles   string
 		Settings  string
 	}{
@@ -414,6 +585,7 @@ var english = Strings{
 		Network:   "Network",
 		Files:     "Files",
 		Hosts:     "Hosts",
+		SSH:       "SSH",
 		Handles:   "Handles",
 		Settings:  "Settings",
 	},
@@ -482,7 +654,6 @@ var english = Strings{
 		TCPPorts           string
 		UDPPorts           string
 		Connections        string
-		Listening          string
 		TopMemory          string
 		TopCPU             string
 		TopDisk            string
@@ -501,7 +672,6 @@ var english = Strings{
 		TCPPorts:           "TCP ports",
 		UDPPorts:           "UDP ports",
 		Connections:        "Connections",
-		Listening:          "listening",
 		TopMemory:          "Largest resident sets",
 		TopCPU:             "Busiest processors",
 		TopDisk:            "Most disk I/O",
@@ -734,6 +904,343 @@ var english = Strings{
 		DiscardTitle:          "Discard unsaved changes?",
 		DiscardMessage:        "Your edits will be lost; the page reloads the file from disk.",
 	},
+	SSH: struct {
+		Path                   string
+		Reload                 string
+		Generate               string
+		Name                   string
+		Managed                string
+		Type                   string
+		Fingerprint            string
+		Permissions            string
+		Agent                  string
+		CopyPublic             string
+		CommandTitle           string
+		CommonCommands         string
+		CommonHint             string
+		CmdGenerate            string
+		CmdInstall             string
+		CmdLogin               string
+		CmdLocal               string
+		CmdRemote              string
+		CmdDynamic             string
+		CmdKeepAlive           string
+		CmdEffective           string
+		Empty                  string
+		EmptyHint              string
+		Unavailable            string
+		LoadFailed             string
+		GenerateTitle          string
+		Purpose                string
+		PurposeHint            string
+		Algorithm              string
+		Comment                string
+		CommentHint            string
+		Passphrase             string
+		PassphraseHint         string
+		Create                 string
+		GeneratedTitle         string
+		GeneratedHint          string
+		NameInvalid            string
+		NameExists             string
+		AlgorithmRefused       string
+		GenerateFailed         string
+		Encrypted              string
+		PermOwner              string
+		PermOpen               string
+		PermUnknown            string
+		AgentHeld              string
+		AgentNot               string
+		AgentUnknown           string
+		Keys                   string
+		Hosts                  string
+		Edit                   string
+		EditTitle              string
+		NewName                string
+		NewNameHint            string
+		OldPassphrase          string
+		OldPassphraseHint      string
+		NewPassphrase          string
+		NewPassphraseHint      string
+		NewPassphraseKeep      string
+		RemovePassphrase       string
+		PassphraseNeeded       string
+		Optional               string
+		Save                   string
+		FixPermissions         string
+		DeleteConfirm          string
+		KeyInUse               string
+		KeyReferenced          string
+		KeyUsedByTunnel        string
+		HostUsedByTunnel       string
+		PassphraseWrong        string
+		EditFailed             string
+		Saved                  string
+		Deleted                string
+		ConfigPath             string
+		Bind                   string
+		Unbind                 string
+		Bound                  string
+		Unbound                string
+		HostInvalid            string
+		BindWildcard           string
+		HostCol                string
+		HostNameCol            string
+		IdentityCol            string
+		UserCol                string
+		PortCol                string
+		NoHosts                string
+		NoHostsHint            string
+		NewHost                string
+		EditHost               string
+		HostExists             string
+		NoKey                  string
+		DeleteHostTitle        string
+		DeleteHostConfirm      string
+		HostsManagedHint       string
+		BindTitle              string
+		BindIncludeNote        string
+		BindFailed             string
+		BindRemoteHint         string
+		TunnelAuthHint         string
+		TunnelAuthFailed       string
+		TunnelHostKeyFailed    string
+		UnbindConfirmTitle     string
+		UnbindConfirm          string
+		Passwordless           string
+		Diagnose               string
+		DiagnoseHint           string
+		RemoteTitle            string
+		DiagnoseTitle          string
+		DiagnoseHostKeyUnknown string
+		AlertTitle             string
+		RemoteUser             string
+		RemoteKey              string
+		RemotePassword         string
+		RemotePassphrase       string
+		RemoteConnect          string
+		RemoteRun              string
+		RemoteFingerprint      string
+		RemoteTrust            string
+		RemoteChanged          string
+		RemoteInstalled        string
+		RemoteVerified         string
+		RemoteVerifyFailed     string
+		RemoteVerifyUnknown    string
+		RemoteFailed           string
+		RemoteNoKeys           string
+		RemoteAuthMissing      string
+		SelectedKey            string
+		StepResolve            string
+		StepConnect            string
+		StepHandshake          string
+		StepAuth               string
+		Tunnels                string
+		NewTunnel              string
+		TunnelLog              string
+		TunnelLogTitle         string
+		NoLog                  string
+		TunnelTest             string
+		TunnelTestOK           string
+		TunnelTestFailed       string
+		TunnelTestRemoteHint   string
+		TunnelTestNotRunning   string
+		Kind                   string
+		TunnelLocal            string
+		TunnelRemote           string
+		TunnelDynamic          string
+		BindAddress            string
+		Target                 string
+		TunnelHost             string
+		Start                  string
+		Stop                   string
+		Running                string
+		Stopped                string
+		LastLine               string
+		NoTunnels              string
+		NoTunnelsHint          string
+		DeleteTunnelTitle      string
+		DeleteTunnelConfirm    string
+		ExposeTitle            string
+		ExposeBody             string
+		ExposeAccept           string
+		TunnelFailed           string
+		TunnelNameTaken        string
+		TunnelRunning          string
+		TunnelPortInUse        string
+		EditTunnel             string
+		TunnelStarted          string
+		TunnelStopped          string
+		TunnelExited           string
+	}{
+		Path:                   "Key directory",
+		Reload:                 "Reload",
+		Generate:               "Generate key",
+		Name:                   "Name",
+		Managed:                "Generated here",
+		Type:                   "Type",
+		Fingerprint:            "Fingerprint",
+		Permissions:            "Permissions",
+		Agent:                  "ssh-agent",
+		CopyPublic:             "Copy public key",
+		CommandTitle:           "Equivalent command",
+		CommonCommands:         "Common commands",
+		CommonHint:             "Copy a command and run it in your shell.",
+		CmdGenerate:            "Generate a key",
+		CmdInstall:             "Install a public key (passwordless)",
+		CmdLogin:               "Log in with one key only",
+		CmdLocal:               "Local port forward",
+		CmdRemote:              "Remote port forward",
+		CmdDynamic:             "SOCKS proxy",
+		CmdKeepAlive:           "Keep a connection alive",
+		CmdEffective:           "Show the effective config",
+		Empty:                  "No ssh keys were found",
+		EmptyHint:              "There is no private key in the ssh directory or in the managed one; generate one for the service you use.",
+		Unavailable:            "This build cannot read an ssh directory on this machine.",
+		LoadFailed:             "Could not read the keys: %v",
+		GenerateTitle:          "Generate an ssh key",
+		Purpose:                "Purpose",
+		PurposeHint:            "A short name, as github_work",
+		Algorithm:              "Algorithm",
+		Comment:                "Comment",
+		CommentHint:            "Usually user@host",
+		Passphrase:             "Passphrase",
+		PassphraseHint:         "Optional; empty means no passphrase",
+		Create:                 "Generate",
+		GeneratedTitle:         "Public key",
+		GeneratedHint:          "Copy it into the SSH keys settings of the service.",
+		NameInvalid:            "The name may only use lowercase letters, digits, - and _.",
+		NameExists:             "A key with that name already exists.",
+		AlgorithmRefused:       "That algorithm is not supported.",
+		GenerateFailed:         "The key could not be generated: %v",
+		Encrypted:              "Encrypted",
+		PermOwner:              "Owner only",
+		PermOpen:               "Too open (%s)",
+		PermUnknown:            "Unknown",
+		AgentHeld:              "Loaded",
+		AgentNot:               "Not loaded",
+		AgentUnknown:           "Unknown",
+		Keys:                   "Keys",
+		Hosts:                  "Hosts",
+		Edit:                   "Edit",
+		EditTitle:              "Edit ssh key",
+		NewName:                "New name",
+		NewNameHint:            "Leave empty to keep the name",
+		OldPassphrase:          "Current passphrase",
+		OldPassphraseHint:      "Needed to change an encrypted key",
+		NewPassphrase:          "New passphrase",
+		NewPassphraseHint:      "Leave empty for no passphrase",
+		NewPassphraseKeep:      "Leave empty to keep the current one",
+		RemovePassphrase:       "Remove passphrase",
+		PassphraseNeeded:       "Enter the current passphrase to change this key.",
+		Optional:               "Optional",
+		Save:                   "Save",
+		FixPermissions:         "Fix permissions",
+		DeleteConfirm:          "Delete this key? A timestamped backup is kept.",
+		KeyInUse:               "A host is bound to this key; unbind it first.",
+		KeyReferenced:          "Your own ssh config names this key; update that file before renaming or deleting it.",
+		KeyUsedByTunnel:        "A tunnel preset uses this key; change or delete that preset first.",
+		HostUsedByTunnel:       "A tunnel preset uses this host; change or delete that preset first.",
+		PassphraseWrong:        "The passphrase does not open the key.",
+		EditFailed:             "Could not change the key: %v",
+		Saved:                  "Saved",
+		Deleted:                "Deleted",
+		ConfigPath:             "Config file",
+		Bind:                   "Bind key",
+		Unbind:                 "Unbind",
+		Bound:                  "Bound",
+		Unbound:                "Unbound",
+		HostInvalid:            "The host is not a plain name or pattern.",
+		BindWildcard:           "A wildcard Host pattern cannot carry a key binding; add the host itself instead.",
+		HostCol:                "Host",
+		HostNameCol:            "HostName",
+		IdentityCol:            "IdentityFile",
+		UserCol:                "User",
+		PortCol:                "Port",
+		NoHosts:                "No hosts were found",
+		NoHostsHint:            "Neither the ssh config nor the managed file names a host.",
+		NewHost:                "New host",
+		EditHost:               "Edit host",
+		HostExists:             "A host with this pattern already exists.",
+		NoKey:                  "No key",
+		DeleteHostTitle:        "Delete host %s?",
+		DeleteHostConfirm:      "The host and its key binding are removed from the config this tool wrote.",
+		HostsManagedHint:       "Only hosts this tool added can be edited.",
+		BindTitle:              "Choose a key for %s",
+		BindIncludeNote:        "The first binding adds an Include line at the end of %s, after a backup.",
+		BindFailed:             "Could not bind the key: %v",
+		BindRemoteHint:         "The binding is local; install the key on the host to log in without a password.",
+		TunnelAuthHint:         "Tunnels connect with BatchMode: the host must accept one of this machine's keys and its host key must be known, so set up passwordless login or run a check first.",
+		TunnelAuthFailed:       "Login refused",
+		TunnelHostKeyFailed:    "Unknown host key",
+		UnbindConfirmTitle:     "Unbind %s?",
+		UnbindConfirm:          "This removes the key binding this tool wrote for %s.",
+		Passwordless:           "Passwordless login",
+		Diagnose:               "Verify",
+		DiagnoseHint:           "Walk resolve, connect, handshake and login with the dialog's fields; leave the password empty to check the key alone.",
+		RemoteTitle:            "Set up passwordless login for %s",
+		DiagnoseTitle:          "Verify %s",
+		DiagnoseHostKeyUnknown: "The server key is not in known_hosts, so the check cannot go on. Run passwordless setup first: it shows the key and records it.",
+		AlertTitle:             "Security notice",
+		RemoteUser:             "Login user",
+		RemoteKey:              "Key",
+		RemotePassword:         "Password",
+		RemotePassphrase:       "Key passphrase",
+		RemoteConnect:          "Connect and install",
+		RemoteRun:              "Start check",
+		RemoteFingerprint:      "The server key is not known yet:\n%s\nTrust it and install?",
+		RemoteTrust:            "Trust and install",
+		RemoteChanged:          "The server host key differs from known_hosts; this tool does not override it.",
+		RemoteInstalled:        "The key was installed, the host key recorded, and the key bound here.",
+		RemoteVerified:         " Key-only login verified.",
+		RemoteVerifyFailed:     "The key is installed, but key-only login still fails: %v",
+		RemoteVerifyUnknown:    "The server key was not recognized after it was recorded; check known_hosts.",
+		RemoteFailed:           "Failed: %v",
+		RemoteNoKeys:           "Generate a key first.",
+		RemoteAuthMissing:      "A password or a key is needed to log in.",
+		SelectedKey:            "Using %s",
+		StepResolve:            "Resolve",
+		StepConnect:            "Connect",
+		StepHandshake:          "Handshake",
+		StepAuth:               "Authenticate",
+		Tunnels:                "Tunnels",
+		NewTunnel:              "New tunnel",
+		TunnelLog:              "Log",
+		TunnelLogTitle:         "Tunnel log: %s",
+		NoLog:                  "No output yet.",
+		TunnelTest:             "Test",
+		TunnelTestOK:           "The listening port accepts connections.",
+		TunnelTestFailed:       "The listening port does not accept connections: %v",
+		TunnelTestRemoteHint:   "A remote tunnel listens on the server; while it runs, the listener exists.",
+		TunnelTestNotRunning:   "Start the tunnel before testing it.",
+		Kind:                   "Type",
+		TunnelLocal:            "Local (-L)",
+		TunnelRemote:           "Remote (-R)",
+		TunnelDynamic:          "Dynamic (-D)",
+		BindAddress:            "Bind address",
+		Target:                 "Target",
+		TunnelHost:             "SSH host",
+		Start:                  "Start",
+		Stop:                   "Stop",
+		Running:                "Running",
+		Stopped:                "Stopped",
+		LastLine:               "Last output",
+		NoTunnels:              "No tunnels yet",
+		NoTunnelsHint:          "A tunnel forwards a port through one of your ssh hosts.",
+		DeleteTunnelTitle:      "Delete tunnel %s?",
+		DeleteTunnelConfirm:    "The preset is removed. A running tunnel must be stopped first.",
+		ExposeTitle:            "Expose %s?",
+		ExposeBody:             "The tunnel listens on %s, which other machines can reach. Bind loopback unless you mean to share it.",
+		ExposeAccept:           "Start anyway",
+		TunnelFailed:           "Tunnel failed: %v",
+		TunnelNameTaken:        "A tunnel with that name already exists.",
+		TunnelRunning:          "Stop the tunnel first.",
+		TunnelPortInUse:        "The bind port is in use.",
+		EditTunnel:             "Edit tunnel",
+		TunnelStarted:          "Tunnel started",
+		TunnelStopped:          "Tunnel stopped",
+		TunnelExited:           "Tunnel %s stopped unexpectedly",
+	},
 	Handles: struct {
 		Load    string
 		PIDHint string
@@ -803,7 +1310,7 @@ var english = Strings{
 		Failed:          "Could not terminate the process: %v",
 		Succeeded:       "%s (PID %d) exited.",
 		NotRunning:      "%s (PID %d) was no longer running.",
-		Unsupported:     "This platform does not let SysKit end processes.",
+		Unsupported:     "This platform has no polite request; ending the process takes a forced quit.",
 		GroupTitle:      "Terminate these processes?",
 		GroupMessage:    "%s runs %d processes, and all of them will be asked to exit.",
 		GroupDetail:     "Unsaved work in any of them may be lost. This cannot be undone.",
@@ -814,51 +1321,53 @@ var english = Strings{
 		GroupFailed:     "%d failed",
 	},
 	Settings: struct {
-		Title        string
-		Appearance   string
-		Theme        string
-		ThemeSystem  string
-		ThemeLight   string
-		ThemeDark    string
-		Language     string
-		LanguageHint string
-		Data         string
-		Refresh      string
-		RefreshHint  string
-		RefreshOff   string
-		Seconds      string
-		About        string
-		Version      string
-		Platform     string
-		Build        string
-		ConfigPath   string
-		Updates      string
-		UpdatesHint  string
-		CheckUpdates string
-		SaveFailed   string
+		Title          string
+		Appearance     string
+		Theme          string
+		ThemeSystem    string
+		ThemeLight     string
+		ThemeDark      string
+		Language       string
+		LanguageHint   string
+		LanguageSystem string
+		Data           string
+		Refresh        string
+		RefreshHint    string
+		RefreshOff     string
+		Seconds        string
+		About          string
+		Version        string
+		Platform       string
+		Build          string
+		ConfigPath     string
+		Updates        string
+		UpdatesHint    string
+		CheckUpdates   string
+		SaveFailed     string
 	}{
-		Title:        "Settings",
-		Appearance:   "Appearance",
-		Theme:        "Theme",
-		ThemeSystem:  "System",
-		ThemeLight:   "Light",
-		ThemeDark:    "Dark",
-		Language:     "Language",
-		LanguageHint: "Applies at once, and is remembered.",
-		Data:         "Data",
-		Refresh:      "Auto-refresh every",
-		RefreshHint:  "Every two seconds by default, and paused while the window is hidden or in the background.",
-		RefreshOff:   "Off",
-		Seconds:      "%d s",
-		About:        "About",
-		Version:      "Version",
-		Platform:     "Platform",
-		Build:        "Build",
-		ConfigPath:   "Settings file",
-		Updates:      "Updates",
-		UpdatesHint:  "SysKit checks for a newer build shortly after it starts, and once a day.",
-		CheckUpdates: "Check for updates",
-		SaveFailed:   "Settings could not be saved: %v",
+		Title:          "Settings",
+		Appearance:     "Appearance",
+		Theme:          "Theme",
+		ThemeSystem:    "System",
+		ThemeLight:     "Light",
+		ThemeDark:      "Dark",
+		Language:       "Language",
+		LanguageHint:   "Applies at once, and is remembered.",
+		LanguageSystem: "System",
+		Data:           "Data",
+		Refresh:        "Auto-refresh every",
+		RefreshHint:    "Every two seconds by default, and paused while the window is hidden or in the background.",
+		RefreshOff:     "Off",
+		Seconds:        "%d s",
+		About:          "About",
+		Version:        "Version",
+		Platform:       "Platform",
+		Build:          "Build",
+		ConfigPath:     "Settings file",
+		Updates:        "Updates",
+		UpdatesHint:    "SysKit checks for a newer build shortly after it starts, and once a day.",
+		CheckUpdates:   "Check for updates",
+		SaveFailed:     "Settings could not be saved: %v",
 	},
 	ProcessState: struct {
 		Running   string
@@ -901,11 +1410,9 @@ var english = Strings{
 var zhHans = Strings{
 	App: struct {
 		Name     string
-		Tagline  string
 		Settings string
 	}{
 		Name:     "SysKit",
-		Tagline:  "进程、端口与文件",
 		Settings: "设置",
 	},
 	Tray: struct {
@@ -926,6 +1433,7 @@ var zhHans = Strings{
 		Network   string
 		Files     string
 		Hosts     string
+		SSH       string
 		Handles   string
 		Settings  string
 	}{
@@ -934,7 +1442,8 @@ var zhHans = Strings{
 		Ports:     "端口",
 		Network:   "网络",
 		Files:     "文件",
-		Hosts:     "主机映射",
+		Hosts:     "主机",
+		SSH:       "SSH",
 		Handles:   "句柄",
 		Settings:  "设置",
 	},
@@ -1003,7 +1512,6 @@ var zhHans = Strings{
 		TCPPorts           string
 		UDPPorts           string
 		Connections        string
-		Listening          string
 		TopMemory          string
 		TopCPU             string
 		TopDisk            string
@@ -1022,7 +1530,6 @@ var zhHans = Strings{
 		TCPPorts:           "TCP 端口",
 		UDPPorts:           "UDP 端口",
 		Connections:        "连接",
-		Listening:          "监听中",
 		TopMemory:          "内存占用最高",
 		TopCPU:             "CPU 占用最高",
 		TopDisk:            "磁盘读写最多",
@@ -1067,7 +1574,7 @@ var zhHans = Strings{
 		Actions     string
 	}{
 		PID:         "PID",
-		PPID:        "父进程",
+		PPID:        "父进程 PID",
 		Name:        "名称",
 		CPU:         "CPU %",
 		Memory:      "内存",
@@ -1255,6 +1762,343 @@ var zhHans = Strings{
 		DiscardTitle:          "放弃未保存的更改？",
 		DiscardMessage:        "你的修改将丢失，页面会从磁盘重新读取文件。",
 	},
+	SSH: struct {
+		Path                   string
+		Reload                 string
+		Generate               string
+		Name                   string
+		Managed                string
+		Type                   string
+		Fingerprint            string
+		Permissions            string
+		Agent                  string
+		CopyPublic             string
+		CommandTitle           string
+		CommonCommands         string
+		CommonHint             string
+		CmdGenerate            string
+		CmdInstall             string
+		CmdLogin               string
+		CmdLocal               string
+		CmdRemote              string
+		CmdDynamic             string
+		CmdKeepAlive           string
+		CmdEffective           string
+		Empty                  string
+		EmptyHint              string
+		Unavailable            string
+		LoadFailed             string
+		GenerateTitle          string
+		Purpose                string
+		PurposeHint            string
+		Algorithm              string
+		Comment                string
+		CommentHint            string
+		Passphrase             string
+		PassphraseHint         string
+		Create                 string
+		GeneratedTitle         string
+		GeneratedHint          string
+		NameInvalid            string
+		NameExists             string
+		AlgorithmRefused       string
+		GenerateFailed         string
+		Encrypted              string
+		PermOwner              string
+		PermOpen               string
+		PermUnknown            string
+		AgentHeld              string
+		AgentNot               string
+		AgentUnknown           string
+		Keys                   string
+		Hosts                  string
+		Edit                   string
+		EditTitle              string
+		NewName                string
+		NewNameHint            string
+		OldPassphrase          string
+		OldPassphraseHint      string
+		NewPassphrase          string
+		NewPassphraseHint      string
+		NewPassphraseKeep      string
+		RemovePassphrase       string
+		PassphraseNeeded       string
+		Optional               string
+		Save                   string
+		FixPermissions         string
+		DeleteConfirm          string
+		KeyInUse               string
+		KeyReferenced          string
+		KeyUsedByTunnel        string
+		HostUsedByTunnel       string
+		PassphraseWrong        string
+		EditFailed             string
+		Saved                  string
+		Deleted                string
+		ConfigPath             string
+		Bind                   string
+		Unbind                 string
+		Bound                  string
+		Unbound                string
+		HostInvalid            string
+		BindWildcard           string
+		HostCol                string
+		HostNameCol            string
+		IdentityCol            string
+		UserCol                string
+		PortCol                string
+		NoHosts                string
+		NoHostsHint            string
+		NewHost                string
+		EditHost               string
+		HostExists             string
+		NoKey                  string
+		DeleteHostTitle        string
+		DeleteHostConfirm      string
+		HostsManagedHint       string
+		BindTitle              string
+		BindIncludeNote        string
+		BindFailed             string
+		BindRemoteHint         string
+		TunnelAuthHint         string
+		TunnelAuthFailed       string
+		TunnelHostKeyFailed    string
+		UnbindConfirmTitle     string
+		UnbindConfirm          string
+		Passwordless           string
+		Diagnose               string
+		DiagnoseHint           string
+		RemoteTitle            string
+		DiagnoseTitle          string
+		DiagnoseHostKeyUnknown string
+		AlertTitle             string
+		RemoteUser             string
+		RemoteKey              string
+		RemotePassword         string
+		RemotePassphrase       string
+		RemoteConnect          string
+		RemoteRun              string
+		RemoteFingerprint      string
+		RemoteTrust            string
+		RemoteChanged          string
+		RemoteInstalled        string
+		RemoteVerified         string
+		RemoteVerifyFailed     string
+		RemoteVerifyUnknown    string
+		RemoteFailed           string
+		RemoteNoKeys           string
+		RemoteAuthMissing      string
+		SelectedKey            string
+		StepResolve            string
+		StepConnect            string
+		StepHandshake          string
+		StepAuth               string
+		Tunnels                string
+		NewTunnel              string
+		TunnelLog              string
+		TunnelLogTitle         string
+		NoLog                  string
+		TunnelTest             string
+		TunnelTestOK           string
+		TunnelTestFailed       string
+		TunnelTestRemoteHint   string
+		TunnelTestNotRunning   string
+		Kind                   string
+		TunnelLocal            string
+		TunnelRemote           string
+		TunnelDynamic          string
+		BindAddress            string
+		Target                 string
+		TunnelHost             string
+		Start                  string
+		Stop                   string
+		Running                string
+		Stopped                string
+		LastLine               string
+		NoTunnels              string
+		NoTunnelsHint          string
+		DeleteTunnelTitle      string
+		DeleteTunnelConfirm    string
+		ExposeTitle            string
+		ExposeBody             string
+		ExposeAccept           string
+		TunnelFailed           string
+		TunnelNameTaken        string
+		TunnelRunning          string
+		TunnelPortInUse        string
+		EditTunnel             string
+		TunnelStarted          string
+		TunnelStopped          string
+		TunnelExited           string
+	}{
+		Path:                   "密钥目录",
+		Reload:                 "重新加载",
+		Generate:               "生成密钥",
+		Name:                   "名称",
+		Managed:                "本工具生成",
+		Type:                   "类型",
+		Fingerprint:            "指纹",
+		Permissions:            "权限",
+		Agent:                  "ssh-agent",
+		CopyPublic:             "复制公钥",
+		CommandTitle:           "等效命令",
+		CommonCommands:         "常用命令",
+		CommonHint:             "复制后在终端里直接执行。",
+		CmdGenerate:            "生成密钥",
+		CmdInstall:             "安装公钥（免密登录）",
+		CmdLogin:               "只用指定密钥登录",
+		CmdLocal:               "本地端口转发",
+		CmdRemote:              "远程端口转发",
+		CmdDynamic:             "动态代理（SOCKS）",
+		CmdKeepAlive:           "保持连接（保活）",
+		CmdEffective:           "查看生效配置",
+		Empty:                  "没有找到 SSH 密钥",
+		EmptyHint:              "SSH 目录和托管目录里都没有私钥；可以按用途生成一把。",
+		Unavailable:            "这个构建无法在这台机器上读取 SSH 目录。",
+		LoadFailed:             "无法读取密钥：%v",
+		GenerateTitle:          "生成 SSH 密钥",
+		Purpose:                "用途",
+		PurposeHint:            "一个短名称，例如 github_work",
+		Algorithm:              "算法",
+		Comment:                "注释",
+		CommentHint:            "通常写 user@host",
+		Passphrase:             "口令",
+		PassphraseHint:         "可选；留空表示不设口令",
+		Create:                 "生成",
+		GeneratedTitle:         "公钥",
+		GeneratedHint:          "复制后粘贴到服务商的 SSH keys 设置里。",
+		NameInvalid:            "名称只能包含小写字母、数字、- 和 _。",
+		NameExists:             "同名密钥已存在。",
+		AlgorithmRefused:       "不支持该算法。",
+		GenerateFailed:         "生成失败：%v",
+		Encrypted:              "已加密",
+		PermOwner:              "仅本人可读",
+		PermOpen:               "过于开放（%s）",
+		PermUnknown:            "未知",
+		AgentHeld:              "已加载",
+		AgentNot:               "未加载",
+		AgentUnknown:           "未知",
+		Keys:                   "密钥",
+		Hosts:                  "主机",
+		Edit:                   "编辑",
+		EditTitle:              "编辑 SSH 密钥",
+		NewName:                "新名称",
+		NewNameHint:            "留空表示不改名",
+		OldPassphrase:          "当前口令",
+		OldPassphraseHint:      "加密的密钥需要它才能修改",
+		NewPassphrase:          "新口令",
+		NewPassphraseHint:      "留空表示不设口令",
+		NewPassphraseKeep:      "留空表示保持当前口令",
+		RemovePassphrase:       "移除口令",
+		PassphraseNeeded:       "修改加密密钥前，请先填写当前口令。",
+		Optional:               "可选",
+		Save:                   "保存",
+		FixPermissions:         "修复权限",
+		DeleteConfirm:          "删除这把密钥？会先保留一份时间戳备份。",
+		KeyInUse:               "有主机绑定了这把密钥，请先解绑。",
+		KeyReferenced:          "你自己的 ssh 配置引用了这把密钥；重命名或删除前请先修改该配置。",
+		KeyUsedByTunnel:        "有隧道预设正在使用这把密钥；请先修改或删除该预设。",
+		HostUsedByTunnel:       "有隧道预设正在使用这个主机；请先修改或删除该预设。",
+		PassphraseWrong:        "口令不正确。",
+		EditFailed:             "修改失败：%v",
+		Saved:                  "已保存",
+		Deleted:                "已删除",
+		ConfigPath:             "配置文件",
+		Bind:                   "绑定密钥",
+		Unbind:                 "解绑",
+		Bound:                  "已绑定",
+		Unbound:                "已解绑",
+		HostInvalid:            "这个主机名不是普通名称或模式。",
+		BindWildcard:           "不能把密钥绑定到通配主机（* 或 ?）；请为具体主机单独创建一条。",
+		HostCol:                "主机",
+		HostNameCol:            "主机名",
+		IdentityCol:            "密钥文件",
+		UserCol:                "用户",
+		PortCol:                "端口",
+		NoHosts:                "没有找到主机",
+		NoHostsHint:            "SSH 配置和托管文件里都没有主机。",
+		NewHost:                "新建主机",
+		EditHost:               "编辑主机",
+		HostExists:             "已有同名主机。",
+		NoKey:                  "不绑定",
+		DeleteHostTitle:        "删除主机「%s」？",
+		DeleteHostConfirm:      "会从本工具写入的配置中删除该主机及其密钥绑定。",
+		HostsManagedHint:       "只有本工具添加的主机可以编辑。",
+		BindTitle:              "为 %s 选择密钥",
+		BindIncludeNote:        "首次绑定会在 %s 末尾追加一行 Include，并先备份。",
+		BindFailed:             "绑定失败：%v",
+		BindRemoteHint:         "绑定只在本机生效；要到服务器免密登录，请先把公钥装到主机上。",
+		TunnelAuthHint:         "隧道以 BatchMode 连接：目标必须已接受本机密钥且主机密钥已记录；首次使用请先「免密」或「验证」。",
+		TunnelAuthFailed:       "认证被拒",
+		TunnelHostKeyFailed:    "主机密钥未知",
+		UnbindConfirmTitle:     "解绑 %s？",
+		UnbindConfirm:          "会移除本工具为 %s 写入的密钥绑定。",
+		Passwordless:           "免密",
+		Diagnose:               "验证",
+		DiagnoseHint:           "用弹窗字段分步检查解析、连接、握手与认证；密码留空即只验证密钥。",
+		RemoteTitle:            "为 %s 设置免密登录",
+		DiagnoseTitle:          "验证 %s",
+		DiagnoseHostKeyUnknown: "服务器密钥尚未记录在 known_hosts，验证无法继续。请先做一次免密配置：它会展示该密钥并写入记录。",
+		AlertTitle:             "安全提醒",
+		RemoteUser:             "登录用户",
+		RemoteKey:              "密钥",
+		RemotePassword:         "密码",
+		RemotePassphrase:       "密钥口令",
+		RemoteConnect:          "连接并安装",
+		RemoteRun:              "开始验证",
+		RemoteFingerprint:      "服务器密钥尚未记录：\n%s\n信任它并安装？",
+		RemoteTrust:            "信任并安装",
+		RemoteChanged:          "服务器主机密钥与 known_hosts 记录不一致，本工具不会覆盖。",
+		RemoteInstalled:        "公钥已安装、主机密钥已记录，并在本机完成绑定。",
+		RemoteVerified:         " 已用仅密钥登录复检通过。",
+		RemoteVerifyFailed:     "公钥已安装，但仅用密钥登录仍失败：%v",
+		RemoteVerifyUnknown:    "记录主机密钥后仍未被识别，请检查 known_hosts。",
+		RemoteFailed:           "失败：%v",
+		RemoteNoKeys:           "请先生成一把密钥。",
+		RemoteAuthMissing:      "需要密码或密钥才能登录。",
+		SelectedKey:            "使用 %s",
+		StepResolve:            "域名解析",
+		StepConnect:            "TCP 连接",
+		StepHandshake:          "SSH 握手",
+		StepAuth:               "认证",
+		Tunnels:                "隧道",
+		NewTunnel:              "新建隧道",
+		TunnelLog:              "日志",
+		TunnelLogTitle:         "隧道日志：%s",
+		NoLog:                  "还没有输出。",
+		TunnelTest:             "测试",
+		TunnelTestOK:           "监听端口可连接。",
+		TunnelTestFailed:       "监听端口不可连接：%v",
+		TunnelTestRemoteHint:   "远程隧道的监听在服务器端；状态为运行中即表示监听已建立。",
+		TunnelTestNotRunning:   "先启动隧道再测试。",
+		Kind:                   "类型",
+		TunnelLocal:            "本地 (-L)",
+		TunnelRemote:           "远程 (-R)",
+		TunnelDynamic:          "动态 (-D)",
+		BindAddress:            "监听地址",
+		Target:                 "目标",
+		TunnelHost:             "SSH 主机",
+		Start:                  "启动",
+		Stop:                   "停止",
+		Running:                "运行中",
+		Stopped:                "已停止",
+		LastLine:               "最近输出",
+		NoTunnels:              "还没有隧道",
+		NoTunnelsHint:          "隧道通过你的 SSH 主机转发端口。",
+		DeleteTunnelTitle:      "删除隧道 %s？",
+		DeleteTunnelConfirm:    "会删除该预设；运行中的隧道需先停止。",
+		ExposeTitle:            "把 %s 暴露到网络？",
+		ExposeBody:             "隧道监听 %s，其他机器可以访问。除非确实要共享，否则请只绑定回环地址。",
+		ExposeAccept:           "仍然启动",
+		TunnelFailed:           "隧道失败：%v",
+		TunnelNameTaken:        "同名隧道已存在。",
+		TunnelRunning:          "请先停止隧道。",
+		TunnelPortInUse:        "监听端口已被占用。",
+		EditTunnel:             "编辑隧道",
+		TunnelStarted:          "隧道已启动",
+		TunnelStopped:          "隧道已停止",
+		TunnelExited:           "隧道 %s 意外停止",
+	},
 	Handles: struct {
 		Load    string
 		PIDHint string
@@ -1324,7 +2168,7 @@ var zhHans = Strings{
 		Failed:          "无法结束该进程：%v",
 		Succeeded:       "%s（PID %d）已退出。",
 		NotRunning:      "%s（PID %d）已不在运行。",
-		Unsupported:     "当前平台不支持由 SysKit 结束进程。",
+		Unsupported:     "当前平台没有温和结束请求，结束该进程只能强制退出。",
 		GroupTitle:      "结束这些进程？",
 		GroupMessage:    "%s 共有 %d 个进程，它们都将被要求退出。",
 		GroupDetail:     "其中任何未保存的工作都可能丢失，此操作无法撤销。",
@@ -1335,51 +2179,53 @@ var zhHans = Strings{
 		GroupFailed:     "%d 个失败",
 	},
 	Settings: struct {
-		Title        string
-		Appearance   string
-		Theme        string
-		ThemeSystem  string
-		ThemeLight   string
-		ThemeDark    string
-		Language     string
-		LanguageHint string
-		Data         string
-		Refresh      string
-		RefreshHint  string
-		RefreshOff   string
-		Seconds      string
-		About        string
-		Version      string
-		Platform     string
-		Build        string
-		ConfigPath   string
-		Updates      string
-		UpdatesHint  string
-		CheckUpdates string
-		SaveFailed   string
+		Title          string
+		Appearance     string
+		Theme          string
+		ThemeSystem    string
+		ThemeLight     string
+		ThemeDark      string
+		Language       string
+		LanguageHint   string
+		LanguageSystem string
+		Data           string
+		Refresh        string
+		RefreshHint    string
+		RefreshOff     string
+		Seconds        string
+		About          string
+		Version        string
+		Platform       string
+		Build          string
+		ConfigPath     string
+		Updates        string
+		UpdatesHint    string
+		CheckUpdates   string
+		SaveFailed     string
 	}{
-		Title:        "设置",
-		Appearance:   "外观",
-		Theme:        "主题",
-		ThemeSystem:  "跟随系统",
-		ThemeLight:   "浅色",
-		ThemeDark:    "深色",
-		Language:     "语言",
-		LanguageHint: "立即生效，并会被记住。",
-		Data:         "数据",
-		Refresh:      "自动刷新间隔",
-		RefreshHint:  "默认每两秒一次；窗口隐藏或在后台时暂停采集。",
-		RefreshOff:   "关闭",
-		Seconds:      "%d 秒",
-		About:        "关于",
-		Version:      "版本",
-		Platform:     "平台",
-		Build:        "构建",
-		ConfigPath:   "设置文件",
-		Updates:      "更新",
-		UpdatesHint:  "启动后不久检查一次新版本，之后每天一次。",
-		CheckUpdates: "检查更新",
-		SaveFailed:   "设置无法保存：%v",
+		Title:          "设置",
+		Appearance:     "外观",
+		Theme:          "主题",
+		ThemeSystem:    "跟随系统",
+		ThemeLight:     "浅色",
+		ThemeDark:      "深色",
+		Language:       "语言",
+		LanguageHint:   "立即生效，并会被记住。",
+		LanguageSystem: "跟随系统",
+		Data:           "数据",
+		Refresh:        "自动刷新间隔",
+		RefreshHint:    "默认每两秒一次；窗口隐藏或在后台时暂停采集。",
+		RefreshOff:     "关闭",
+		Seconds:        "%d 秒",
+		About:          "关于",
+		Version:        "版本",
+		Platform:       "平台",
+		Build:          "构建",
+		ConfigPath:     "设置文件",
+		Updates:        "更新",
+		UpdatesHint:    "启动后不久检查一次新版本，之后每天一次。",
+		CheckUpdates:   "检查更新",
+		SaveFailed:     "设置无法保存：%v",
 	},
 	ProcessState: struct {
 		Running   string

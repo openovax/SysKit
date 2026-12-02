@@ -35,12 +35,21 @@ func (a *App) copyButton(c *ui.Context, p palette, value, name string) {
 	})
 }
 
-// copyValue puts a value on the clipboard and says so.
+// copyValue puts a value on the clipboard and says so. Without a clipboard
+// the button does nothing: claiming a copy that did not happen is worse
+// than a button that stays quiet.
 func (a *App) copyValue(value, name string) {
-	if a.Clipboard != nil {
-		a.Clipboard(value)
+	if a.Clipboard == nil {
+		return
 	}
-	a.showToast(a.strings.Chrome.Copied + ": " + value)
+	a.Clipboard(value)
+	// The copied value itself can be a whole key; naming what was copied
+	// keeps the message readable.
+	if name == "" {
+		a.notifySuccess(a.strings.Chrome.Copied)
+		return
+	}
+	a.notifySuccess(a.strings.Chrome.Copied + ": " + name)
 }
 
 // tipAt is the length past which a cell's value can be cut by its column,

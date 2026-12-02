@@ -32,6 +32,9 @@ const (
 	// TabHosts edits the system hosts file. Its writes ask the system for
 	// the privileges they need, which every other page never does.
 	TabHosts
+	// TabSSH lists the user's ssh keys and generates isolated ones for the
+	// services they work with.
+	TabSSH
 	// TabSettings is the preferences page. It is last and apart from the
 	// pages that inspect the machine: it configures the tool rather than
 	// reporting on the system.
@@ -41,10 +44,10 @@ const (
 // TabIDs are the sidebar's IDs, in the order they show. A tab's ID is also
 // what the configuration file stores, so that a change of order does not
 // change a saved preference.
-var TabIDs = []string{"overview", "processes", "ports", "network", "files", "hosts", "settings"}
+var TabIDs = []string{"overview", "processes", "ports", "network", "files", "hosts", "ssh", "settings"}
 
 // TabTitles are the sidebar's labels, in the same order as TabIDs.
-var TabTitles = []string{"Overview", "Processes", "Ports", "Network", "Files", "Hosts", "Settings"}
+var TabTitles = []string{"Overview", "Processes", "Ports", "Network", "Files", "Hosts", "SSH", "Settings"}
 
 // ID of the tab, as the sidebar and the configuration know it.
 func (t Tab) ID() string {

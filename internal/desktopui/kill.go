@@ -202,7 +202,7 @@ func (a *App) applyKillResult(process domain.Process, kind domain.TerminationKin
 func (a *App) applyKillResultLocked(process domain.Process, kind domain.TerminationKind, result domain.Termination, err error) {
 	s := a.strings
 	if err == nil {
-		a.showToast(fmt.Sprintf(s.Kill.Succeeded, result.Process, result.PID))
+		a.notifySuccess(fmt.Sprintf(s.Kill.Succeeded, result.Process, result.PID))
 		// The list is stale the moment a process ends, so the page
 		// collects again rather than showing a row that is gone.
 		a.Refresh()
@@ -210,14 +210,17 @@ func (a *App) applyKillResultLocked(process domain.Process, kind domain.Terminat
 	}
 	switch {
 	case errors.Is(err, domain.ErrNotOwned):
-		a.showToast(s.Kill.NotOwned)
+		a.notifyError(s.Kill.NotOwned)
 	case errors.Is(err, domain.ErrProcessNotFound):
-		a.showToast(fmt.Sprintf(s.Kill.NotRunning, process.Name, process.PID))
+		a.notifyError(fmt.Sprintf(s.Kill.NotRunning, process.Name, process.PID))
 		a.Refresh()
 	case errors.Is(err, domain.ErrUnsupportedTermination) && kind == domain.TerminateAsk:
 		// This platform has no polite request: say so and offer the forced
 		// one, which is a different decision the person makes knowingly.
-		a.showToast(s.Kill.Unsupported)
+		a.notifyInfo(s.Kill.Unsupported)
+		row := desktop.ProcessRow{Process: process}
+		a.pendingKill = &row
+		a.killForce = true
 	default:
 		if kind == domain.TerminateAsk {
 			// The polite request did not take: offer the forced one, with
@@ -227,7 +230,7 @@ func (a *App) applyKillResultLocked(process domain.Process, kind domain.Terminat
 			a.killForce = true
 			return
 		}
-		a.showToast(fmt.Sprintf(s.Kill.Failed, err))
+		a.notifyError(fmt.Sprintf(s.Kill.Failed, err))
 	}
 }
 
@@ -309,6 +312,11 @@ func (a *App) confirmGroupKill(group groupKill) {
 			// The group is confirmed by its PIDs, which carry no start
 			// time to compare: the ownership rule alone guards each.
 			_, err := services.Terminator.Terminate(a.ctx, pid, time.Time{}, domain.TerminateAsk)
+			if errors.Is(err, domain.ErrUnsupportedTermination) {
+				// A platform with no polite request still ends the process
+				// when the person confirmed the group.
+				_, err = services.Terminator.Terminate(a.ctx, pid, time.Time{}, domain.TerminateForce)
+			}
 			switch {
 			case err == nil:
 				ended++
@@ -325,12 +333,12 @@ func (a *App) confirmGroupKill(group groupKill) {
 		window := a.Window
 		if window == nil {
 			a.viewMu.Lock()
-			a.showToast(message)
+			a.notifyInfo(message)
 			a.viewMu.Unlock()
 			return
 		}
 		window.Update(func() {
-			a.showToast(message)
+			a.notifyInfo(message)
 			a.Refresh()
 		})
 	}()

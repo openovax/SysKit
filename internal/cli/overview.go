@@ -38,7 +38,9 @@ func renderOverview(w io.Writer, overview domain.Overview) error {
 		{"Platform", fmt.Sprintf("%s/%s", overview.Platform, overview.Arch)},
 		{"Go runtime", runtime.Version()},
 		{"Processes", fmt.Sprintf("%d", overview.Processes)},
-		{"TCP ports", fmt.Sprintf("%d (listening %d)", overview.TCPPorts, overview.ListeningPorts)},
+		// The port list carries listening sockets only, so every TCP port
+		// counted here is a listener and no separate count is shown.
+		{"TCP ports", fmt.Sprintf("%d", overview.TCPPorts)},
 		{"UDP ports", fmt.Sprintf("%d", overview.UDPPorts)},
 		{"TCP connections", fmt.Sprintf("%d", overview.TCPConnections)},
 		{"UDP connections", fmt.Sprintf("%d", overview.UDPConnections)},

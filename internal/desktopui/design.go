@@ -89,6 +89,9 @@ func (p palette) danger() ui.Color { return p.theme.Danger }
 // warning marks partial data.
 func (p palette) warning() ui.Color { return p.theme.Warning }
 
+// success marks what went well, as a toast that reports a finished action.
+func (p palette) success() ui.Color { return p.theme.Success }
+
 // Frame draws a card: a raised surface with a soft border and the roomy
 // padding the rest of the app assumes.
 func card(c *ui.Context, p palette, fn func()) ui.Element {

@@ -103,7 +103,6 @@ func (a *App) loadHosts() {
 			a.hostsTouched = false
 			a.hostsRawEdited = false
 			a.hostsDiskRaw = string(hostsfile.Render(file.Lines, file.EOL, false))
-			a.hostsNotice = ""
 			a.rebuildHostsDrafts()
 		}
 		if window != nil {
@@ -180,7 +179,6 @@ func (a *App) addHostsRow() {
 	}
 	a.hostsDrafts = append(a.hostsDrafts, hostsRow{id: next, enabled: true, newRow: true})
 	a.hostsTouched = true
-	a.hostsNotice = ""
 }
 
 func (a *App) deleteHostsRow(index int) {
@@ -209,7 +207,6 @@ func (a *App) deleteHostsRow(index int) {
 	a.hostsFile.Lines = lines
 	a.rebuildHostsDrafts()
 	a.hostsTouched = true
-	a.hostsNotice = ""
 }
 
 // hostsDirty reports whether the page holds changes a save would write. It
@@ -241,7 +238,6 @@ func (a *App) applyHostsViewChange() {
 		a.hostsRawEdited = false
 	}
 	a.hostsViewSeen = a.hostsView
-	a.hostsNotice = ""
 }
 
 // saveHosts writes the document through the platform's elevation. The bytes
@@ -266,11 +262,10 @@ func (a *App) saveHosts() {
 		content = hostsfile.Render(a.hostsFile.Lines, a.hostsFile.EOL, a.hostsFile.BOM)
 	}
 	if len(problems) > 0 {
-		a.hostsNotice = fmt.Sprintf(a.strings.Hosts.Problems, len(problems))
+		a.notifyError(fmt.Sprintf(a.strings.Hosts.Problems, len(problems)))
 		return
 	}
 	a.hostsBusy = true
-	a.hostsNotice = ""
 	expectHash := a.hostsFile.Hash
 	window := a.Window
 	go func() {
@@ -282,17 +277,17 @@ func (a *App) saveHosts() {
 			if err != nil {
 				switch {
 				case errors.Is(err, domain.ErrElevationCancelled):
-					a.hostsNotice = a.strings.Hosts.ElevationCancelled
+					a.notifyInfo(a.strings.Hosts.ElevationCancelled)
 				case errors.Is(err, domain.ErrElevationUnavailable):
-					a.hostsNotice = a.strings.Hosts.ElevationUnavailable
+					a.notifyError(a.strings.Hosts.ElevationUnavailable)
 				case errors.Is(err, hostsfile.ErrChanged):
-					a.hostsNotice = a.strings.Hosts.ChangedOutside
+					a.notifyError(a.strings.Hosts.ChangedOutside)
 				default:
-					a.hostsNotice = fmt.Sprintf(a.strings.Hosts.SaveFailed, err)
+					a.notifyError(fmt.Sprintf(a.strings.Hosts.SaveFailed, err))
 				}
 				return
 			}
-			a.hostsNotice = a.strings.Hosts.Saved
+			a.notifySuccess(a.strings.Hosts.Saved)
 			a.hostsView = 0
 			a.hostsViewSeen = 0
 			a.hostsTouched = false
@@ -412,17 +407,17 @@ func (a *App) hostsPage(c *ui.Context, p palette) {
 	// The findings stay one line: the page keeps its height and the list
 	// waits for a click, as the process page's warnings do.
 	//
-	// The notice, the status and the save button are built in every state,
-	// and the state shows through their words and whether the save is
-	// enabled: assistive technology reads elements by the place they hold,
-	// and a line that comes and goes is one a reader may still name after
-	// it left. The discard and the findings' lines keep their own slots,
-	// so their appearance shifts nothing else.
+	// The status and the save button are built in every state, and the
+	// state shows through their words and whether the save is enabled:
+	// assistive technology reads elements by the place they hold, and a
+	// line that comes and goes is one a reader may still name after it
+	// left. The discard and the findings' lines keep their own slots, so
+	// their appearance shifts nothing else.
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, a.hostsNotice).FontSize(12).TextColor(p.muted()).SingleLine()
 		ui.Spacer(c)
 		discard := ui.Button(c, s.Hosts.Discard).FontSize(12).
-			Radius(metrics.ControlRadius).Hidden(!a.hostsDirty())
+			Radius(metrics.ControlRadius).Hidden(!a.hostsDirty()).
+			Disabled(a.hostsBusy)
 		if discard.Clicked() {
 			a.requestHostsReload()
 		}

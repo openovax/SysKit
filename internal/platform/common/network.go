@@ -75,8 +75,12 @@ func (p *NetworkProvider) ListPorts(ctx context.Context) ([]domain.Port, error) 
 			State:      stat.Status,
 			PID:        stat.Pid,
 		}
+		// The peer is part of a socket's identity: two connected UDP sockets
+		// on one local port are two ports, not one.
 		key := entry.Protocol + "|" + entry.LocalAddr + "|" +
 			strconv.FormatUint(uint64(entry.LocalPort), 10) + "|" +
+			entry.RemoteAddr + "|" +
+			strconv.FormatUint(uint64(entry.RemotePort), 10) + "|" +
 			strconv.FormatInt(int64(entry.PID), 10)
 		if _, duplicate := seen[key]; duplicate {
 			continue

@@ -182,6 +182,41 @@ func TestProcessServiceGetProcessPreservesPartialData(t *testing.T) {
 	}
 }
 
+// A detail read borrows the list's baseline without replacing it: the next
+// scan must measure the interval between scans, not since the card opened.
+func TestProcessServiceDetailReadDoesNotMoveTheListBaseline(t *testing.T) {
+	provider := &recordingProcessProvider{}
+	service := NewProcessService(provider)
+	start := time.Unix(100, 0)
+	collectedAt := time.Unix(200, 0)
+	service.now = func() time.Time { return collectedAt }
+
+	provider.items = []domain.Process{{PID: 1, StartTime: start, CPUTimeSeconds: 1}}
+	if _, err := service.ListProcesses(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	collectedAt = time.Unix(205, 0)
+	provider.process = &domain.Process{PID: 1, StartTime: start, CPUTimeSeconds: 2}
+	detail, err := service.GetProcess(context.Background(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if detail.Data.CPUPercent != 20 {
+		t.Fatalf("detail CPU = %v, want 20", detail.Data.CPUPercent)
+	}
+
+	collectedAt = time.Unix(210, 0)
+	provider.items = []domain.Process{{PID: 1, StartTime: start, CPUTimeSeconds: 4}}
+	result, err := service.ListProcesses(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := result.Data[0].CPUPercent; got != 30 {
+		t.Fatalf("list CPU after a detail read = %v, want 30", got)
+	}
+}
+
 func TestProcessServiceGetProcessDoesNotPruneOtherSamples(t *testing.T) {
 	provider := &recordingProcessProvider{}
 	service := NewProcessService(provider)
@@ -415,7 +450,9 @@ func TestProcessServiceGetProcessReturnsCancellationAroundSampling(t *testing.T)
 		wantSamples int
 	}{
 		{name: "before sampling", cancelAt: 3, wantNow: 0, wantSamples: 0},
-		{name: "after sampling", cancelAt: 4, wantNow: 1, wantSamples: 1},
+		// The read borrows the list's baseline, so it records no sample of
+		// its own for the list to inherit.
+		{name: "after sampling", cancelAt: 4, wantNow: 1, wantSamples: 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

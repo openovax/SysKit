@@ -896,8 +896,8 @@ func TestFileListTableColumnsAndSorting(t *testing.T) {
 		t.Helper()
 		requireFields(t, line, []string{"9", "nine", path, fd, access})
 	}
-	checkRow(lines[1], "/a", "10", "read")
-	checkRow(lines[2], "/a", "9", "read-write")
+	checkRow(lines[1], "/a", "9", "read-write")
+	checkRow(lines[2], "/a", "10", "read")
 	checkRow(lines[3], "/b", "2", "write")
 	if system.processFileCalls != 1 || system.gotFilePID != 9 {
 		t.Fatalf("process file calls = %d, PID = %d", system.processFileCalls, system.gotFilePID)

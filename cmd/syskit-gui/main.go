@@ -148,17 +148,7 @@ func main() {
 		// from the tray is the shape that crashes. Keeping one window for
 		// the life of the process, hidden while it is not needed, removes
 		// the rebuild and so the teardown that follows it.
-		window.win.OnClose(func(e *mygo.CloseEvent) {
-			// With no tray there is nothing to reopen the window from: the
-			// close then goes ahead and the app ends with its window, which
-			// is what the close button means when there is nowhere to hide
-			// to.
-			if !hidesOnClose(window.tray != nil, quitting.Load()) {
-				return
-			}
-			e.PreventDefault()
-			window.win.Hide()
-		})
+		window.guardClose()
 
 		mygo.App.SetMenu(appMenu(window, view))
 
@@ -255,6 +245,22 @@ var quitting atomic.Bool
 // to, so the close quits the app.
 func hidesOnClose(hasTray, quitting bool) bool { return hasTray && !quitting }
 
+// guardClose makes a window's close button hide it while a tray can bring it
+// back, the same way whether the window was built at launch or rebuilt from
+// the tray.
+func (w *structWindow) guardClose() {
+	w.win.OnClose(func(e *mygo.CloseEvent) {
+		// With no tray there is nothing to reopen the window from: the
+		// close then goes ahead and the app ends with its window, which is
+		// what the close button means when there is nowhere to hide to.
+		if !hidesOnClose(w.tray != nil, quitting.Load()) {
+			return
+		}
+		e.PreventDefault()
+		w.win.Hide()
+	})
+}
+
 // appMenu is the menu bar: the standard application, edit and window menus,
 // and the view's refresh item. On macOS the update item sits after About in
 // the application menu, as Mac apps offer it; elsewhere it joins the view
@@ -347,6 +353,7 @@ func (w *structWindow) reopen(view *desktopui.App, settings config.Config) {
 		MinHeight: config.MinWindowHeight,
 		Content:   makeContent(view),
 	})
+	w.guardClose()
 	view.Window = w.win
 	view.Refresh()
 }

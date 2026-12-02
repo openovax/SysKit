@@ -44,13 +44,8 @@ func (s lsofConnectionSource) ConnectionsWithContext(ctx context.Context, _ stri
 	if commandErr != nil {
 		return nil, lsofCommandError(commandErr, stderr)
 	}
-	if len(stderr) != 0 {
-		detail := strings.TrimSpace(string(stderr))
-		if detail == "" {
-			detail = "command wrote to stderr"
-		}
-		return nil, fmt.Errorf("lsof: %s", detail)
-	}
+	// lsof writes warnings, such as a stale mount's, to stderr while still
+	// listing what it could: the output is the answer then, not the warning.
 
 	stats, err := parseLsofOutput(stdout)
 	if err != nil {

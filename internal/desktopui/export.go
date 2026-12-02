@@ -18,22 +18,35 @@ func (a *App) exportCurrentNow() {
 	case desktop.TabProcesses:
 		// The periodic list carries the fields the table shows, and the CSV
 		// has a command line column: one full read here keeps the file whole,
-		// and the search the person typed still decides its rows.
+		// and the search the person typed still decides its rows. The read
+		// runs beside the frames, so a slow scan does not freeze the window.
 		services := a.services()
 		if services == nil {
 			return
 		}
-		result, err := services.Processes.ListProcesses(a.ctx)
-		if err != nil {
-			a.report("Export failed", err)
-			return
-		}
-		rows := a.Model.ProcessRowsFrom(result.Data)
-		items := make([]domain.Process, len(rows))
-		for i, row := range rows {
-			items[i] = row.Process
-		}
-		exportCSV(a, "processes.csv", export.Processes(), items)
+		window := a.Window
+		go func() {
+			result, err := services.Processes.ListProcesses(a.ctx)
+			apply := func() {
+				a.viewMu.Lock()
+				defer a.viewMu.Unlock()
+				if err != nil {
+					a.report("Export failed", err)
+					return
+				}
+				rows := a.Model.ProcessRowsFrom(result.Data)
+				items := make([]domain.Process, len(rows))
+				for i, row := range rows {
+					items[i] = row.Process
+				}
+				exportCSV(a, "processes.csv", export.Processes(), items)
+			}
+			if window == nil {
+				apply()
+				return
+			}
+			window.Update(apply)
+		}()
 	case desktop.TabPorts:
 		rows := a.Model.PortRows()
 		items := make([]domain.Port, len(rows))

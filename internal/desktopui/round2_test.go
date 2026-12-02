@@ -176,13 +176,17 @@ func TestAFinishedActionReportsThroughAToast(t *testing.T) {
 	// A message about what just happened belongs in a transient notice, not
 	// inlined into the page.
 	h := newHarness(t, nil)
-	h.app.showToast("node (PID 1) exited")
+	t.Cleanup(h.app.Close)
+	h.app.notifyInfo("node (PID 1) exited")
 	h.tester.Frame()
 
 	// The toast is raised while the view builds, as MyGo's own overlay,
 	// and cleared from the queue so that it shows once.
-	if h.app.toast != "" {
-		t.Errorf("the toast was not consumed by the frame: %q", h.app.toast)
+	if len(h.app.notices) != 0 {
+		t.Errorf("the toast was not consumed by the frame: %+v", h.app.notices)
+	}
+	if !h.hasText("node (PID 1) exited") {
+		t.Errorf("the toast is not on screen: %v", h.texts())
 	}
 	// It is a window overlay, not a row of the page: the page it covers is
 	// still there beneath it.

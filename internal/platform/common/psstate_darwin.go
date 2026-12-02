@@ -68,8 +68,11 @@ func (s *psStates) lookup(ctx context.Context, pid int32) (string, bool) {
 func (s *psStates) refresh(ctx context.Context) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	// Another worker may have refreshed while this one waited.
-	if time.Since(s.readAt) < psStateTTL && len(s.byPID) > 0 {
+	// Another worker may have refreshed while this one waited. A reading
+	// that failed still counts as one: retrying it for every process in the
+	// scan would start one ps per process, the cost this table exists to
+	// avoid.
+	if time.Since(s.readAt) < psStateTTL {
 		return
 	}
 

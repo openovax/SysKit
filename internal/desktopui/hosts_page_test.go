@@ -120,8 +120,8 @@ func TestHostsPageRefusesAnInvalidRow(t *testing.T) {
 	if applied, _, saved := recorder.saved(); saved {
 		t.Fatalf("an invalid row reached the applier: %q", applied)
 	}
-	if h.app.hostsNotice != fmt.Sprintf(h.app.strings.Hosts.Problems, 1) {
-		t.Fatalf("notice = %q, want the problem count", h.app.hostsNotice)
+	if got := lastNotice(h.app); got != fmt.Sprintf(h.app.strings.Hosts.Problems, 1) {
+		t.Fatalf("notice = %q, want the problem count", got)
 	}
 }
 

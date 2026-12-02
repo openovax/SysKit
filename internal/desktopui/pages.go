@@ -49,8 +49,9 @@ func (a *App) overviewPage(c *ui.Context, p palette) {
 		// their cards.
 		stats := [][3]string{
 			{s.Overview.Processes, strconv.Itoa(data.Processes), ""},
-			{s.Overview.TCPPorts, strconv.Itoa(data.TCPPorts),
-				fmt.Sprintf("%d %s", data.ListeningPorts, s.Overview.Listening)},
+			// The port list carries listening sockets only, so the count is
+			// the listeners; a second "listening" line would repeat it.
+			{s.Overview.TCPPorts, strconv.Itoa(data.TCPPorts), ""},
 			{s.Overview.UDPPorts, strconv.Itoa(data.UDPPorts), ""},
 			{s.Overview.Connections, strconv.Itoa(data.TCPConnections + data.UDPConnections),
 				fmt.Sprintf("%d tcp · %d udp", data.TCPConnections, data.UDPConnections)},
@@ -457,6 +458,35 @@ func (a *App) processesPage(c *ui.Context, p palette) {
 	}
 }
 
+// openSearchedProcessFolders opens the path to each search match, and closes
+// the folders an earlier search opened for a match that is no longer there.
+// A folder the person opened by hand is not in the set, so it stays open.
+func (a *App) openSearchedProcessFolders(open []string) {
+	wanted := make(map[string]struct{}, len(open))
+	for _, key := range open {
+		wanted[key] = struct{}{}
+	}
+	for key := range a.processTreeAutoOpen {
+		if _, still := wanted[key]; !still {
+			a.processesTree.Open.Remove(key)
+			delete(a.processTreeAutoOpen, key)
+		}
+	}
+	if len(open) == 0 {
+		return
+	}
+	if a.processTreeAutoOpen == nil {
+		a.processTreeAutoOpen = make(map[string]struct{}, len(open))
+	}
+	for _, key := range open {
+		if a.processesTree.Open.Has(key) {
+			continue
+		}
+		a.processesTree.Open.Add(key)
+		a.processTreeAutoOpen[key] = struct{}{}
+	}
+}
+
 // processesTreePage draws the processes as a parent/child tree, folded to
 // its roots until a person opens a folder. The rows are the same ones the
 // list shows, ordered the same way, so switching views keeps the order.
@@ -477,11 +507,7 @@ func (a *App) processesTreePage(c *ui.Context, p palette, s *i18n.Strings) {
 			a.processesTree.Generation = a.processesGeneration
 		}
 		a.processTreeCache.store(tree, rows, search, modelOrder)
-		// A search opens the path to each match, so a match is not hidden in
-		// a folder the search itself kept.
-		for _, key := range tree.Open {
-			a.processesTree.Open.Add(key)
-		}
+		a.openSearchedProcessFolders(tree.Open)
 	}
 	tree := a.processTreeCache.tree
 	if len(tree.Roots) == 0 {

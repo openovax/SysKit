@@ -52,6 +52,21 @@ func TestProcessTreeLinksChildrenInTableOrder(t *testing.T) {
 	}
 }
 
+// Processes equal on the sort key keep one order: a tree that reshuffled
+// its siblings every refresh would be unreadable.
+func TestProcessTreeBreaksTiesByPID(t *testing.T) {
+	model := loadTree(t, []domain.Process{
+		{PID: 1, PPID: 0, Name: "init"},
+		{PID: 30, PPID: 1, Name: "c", CPUPercent: 2},
+		{PID: 10, PPID: 1, Name: "a", CPUPercent: 2},
+		{PID: 20, PPID: 1, Name: "b", CPUPercent: 2},
+	})
+	tree := model.ProcessTree()
+	if got, want := treeNames(tree.ByKey["1"].Children), []string{"a", "b", "c"}; !equalStrings(got, want) {
+		t.Errorf("init children = %q, want %q", got, want)
+	}
+}
+
 // A parent chain that loops back, as a reused PID makes it look, must not
 // hang the page: the processes of the loop become roots.
 func TestProcessTreeBreaksALoop(t *testing.T) {

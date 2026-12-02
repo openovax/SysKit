@@ -23,6 +23,9 @@ type system struct {
 	// hosts reads the system hosts file. Writing is not part of it: that is
 	// an elevated step the desktop app asks for at save time.
 	hosts ports.HostsProvider
+	// SSHProvider reads the user's ssh directory: keys, their permissions
+	// and what ssh-agent holds. Every platform sets it.
+	ports.SSHProvider
 }
 
 func NewSystem() ports.System {

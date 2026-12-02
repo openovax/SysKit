@@ -71,13 +71,17 @@ func (a *App) sshHostsView(c *ui.Context, p palette) {
 	if !a.sshHostsLoaded {
 		return
 	}
-	if len(a.sshHosts) == 0 {
+	// The table's cells run during layout, after this frame released the
+	// lock: they read this snapshot rather than the field a background
+	// load may replace.
+	hosts := a.sshHosts
+	if len(hosts) == 0 {
 		a.emptyState(c, p, s.SSH.NoHosts, s.SSH.NoHostsHint)
 		return
 	}
 	a.sshHostsTable.RowHeight = metrics.RowHeight
 	a.sshHostsTable.Key = func(i int) any {
-		return a.sshHosts[i].Source + "|" + a.sshHosts[i].Pattern
+		return hosts[i].Source + "|" + hosts[i].Pattern
 	}
 	var columns []ui.TableColumn
 	var cells []func(row int)
@@ -86,7 +90,7 @@ func (a *App) sshHostsView(c *ui.Context, p palette) {
 		cells = append(cells, cell)
 	}
 	add(ui.TableColumn{Title: s.SSH.HostCol, ID: "host"}, func(row int) {
-		host := a.sshHosts[row]
+		host := hosts[row]
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, host.Pattern).SingleLine()
 			if host.Managed {
@@ -104,20 +108,20 @@ func (a *App) sshHostsView(c *ui.Context, p palette) {
 	})
 	if !a.narrow() {
 		add(ui.TableColumn{Title: s.SSH.HostNameCol, ID: "hostname", Width: 110}, func(row int) {
-			ui.Text(c, a.sshHosts[row].HostName).SingleLine()
+			ui.Text(c, hosts[row].HostName).SingleLine()
 		})
 		add(ui.TableColumn{Title: s.SSH.UserCol, ID: "user", Width: 66}, func(row int) {
-			ui.Text(c, a.sshHosts[row].User).SingleLine()
+			ui.Text(c, hosts[row].User).SingleLine()
 		})
 		add(ui.TableColumn{Title: s.SSH.PortCol, ID: "port", Width: 48}, func(row int) {
-			ui.Text(c, a.sshHosts[row].Port).SingleLine()
+			ui.Text(c, hosts[row].Port).SingleLine()
 		})
 		add(ui.TableColumn{Title: s.SSH.IdentityCol, ID: "identity", Width: 110}, func(row int) {
-			ui.Text(c, strings.Join(a.sshHosts[row].IdentityFiles, ", ")).SingleLine()
+			ui.Text(c, strings.Join(hosts[row].IdentityFiles, ", ")).SingleLine()
 		})
 	}
 	add(ui.TableColumn{Title: s.Tables.Actions, ID: "actions", Width: 460, Fixed: true}, func(row int) {
-		host := a.sshHosts[row]
+		host := hosts[row]
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			// A pattern that matches many hosts cannot carry one binding.
 			if !strings.ContainsAny(host.Pattern, "*?!") {
@@ -159,7 +163,7 @@ func (a *App) sshHostsView(c *ui.Context, p palette) {
 			}
 		})
 	})
-	ui.Table(c, &a.sshHostsTable, columns, len(a.sshHosts), func(row, col int) {
+	ui.Table(c, &a.sshHostsTable, columns, len(hosts), func(row, col int) {
 		cells[col](row)
 	}).Grow(1)
 }

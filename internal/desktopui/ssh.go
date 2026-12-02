@@ -191,7 +191,11 @@ func (a *App) sshPage(c *ui.Context, p palette) {
 		a.emptyState(c, p, s.Empty.CouldNotAnswer, a.sshErr)
 		return
 	}
-	if len(a.sshKeys) == 0 {
+	// The table's cells run during layout, after this frame released the
+	// lock: they read this snapshot rather than the field a background
+	// load may replace.
+	keys := a.sshKeys
+	if len(keys) == 0 {
 		if a.sshLoaded {
 			a.emptyState(c, p, s.SSH.Empty, s.SSH.EmptyHint)
 		}
@@ -199,7 +203,7 @@ func (a *App) sshPage(c *ui.Context, p palette) {
 	}
 
 	a.sshTable.RowHeight = metrics.RowHeight
-	a.sshTable.Key = func(i int) any { return a.sshKeys[i].PrivatePath }
+	a.sshTable.Key = func(i int) any { return keys[i].PrivatePath }
 	var columns []ui.TableColumn
 	var cells []func(row int)
 	add := func(column ui.TableColumn, cell func(row int)) {
@@ -207,7 +211,7 @@ func (a *App) sshPage(c *ui.Context, p palette) {
 		cells = append(cells, cell)
 	}
 	add(ui.TableColumn{Title: s.SSH.Name, ID: "name"}, func(row int) {
-		key := a.sshKeys[row]
+		key := keys[row]
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, key.Name).SingleLine()
 			if key.Managed {
@@ -216,7 +220,7 @@ func (a *App) sshPage(c *ui.Context, p palette) {
 		})
 	})
 	add(ui.TableColumn{Title: s.SSH.Type, ID: "type", Width: 120}, func(row int) {
-		key := a.sshKeys[row]
+		key := keys[row]
 		text := key.Type
 		if key.Bits > 0 {
 			text = fmt.Sprintf("%s · %d", key.Type, key.Bits)
@@ -227,7 +231,7 @@ func (a *App) sshPage(c *ui.Context, p palette) {
 		ui.Text(c, text).SingleLine()
 	})
 	add(ui.TableColumn{Title: s.SSH.Fingerprint, ID: "fingerprint", Width: 220}, func(row int) {
-		key := a.sshKeys[row]
+		key := keys[row]
 		if key.Fingerprint == "" {
 			ui.Text(c, s.SSH.Encrypted).FontSize(11).TextColor(p.muted()).SingleLine()
 			return
@@ -235,7 +239,7 @@ func (a *App) sshPage(c *ui.Context, p palette) {
 		a.copyableText(c, p, key.Fingerprint, s.SSH.Fingerprint)
 	})
 	add(ui.TableColumn{Title: s.SSH.Permissions, ID: "permissions", Width: 100}, func(row int) {
-		key := a.sshKeys[row]
+		key := keys[row]
 		switch key.PermState {
 		case domain.PermOK:
 			ui.Text(c, s.SSH.PermOwner).FontSize(11).TextColor(p.muted()).SingleLine()
@@ -246,7 +250,7 @@ func (a *App) sshPage(c *ui.Context, p palette) {
 		}
 	})
 	add(ui.TableColumn{Title: s.SSH.Agent, ID: "agent", Width: 70}, func(row int) {
-		key := a.sshKeys[row]
+		key := keys[row]
 		text, color := s.SSH.AgentUnknown, p.muted()
 		if key.AgentKnown {
 			if key.InAgent {
@@ -258,7 +262,7 @@ func (a *App) sshPage(c *ui.Context, p palette) {
 		ui.Text(c, text).FontSize(11).TextColor(color).SingleLine()
 	})
 	add(ui.TableColumn{Title: s.Tables.Actions, ID: "actions", Width: 200, Fixed: true}, func(row int) {
-		key := a.sshKeys[row]
+		key := keys[row]
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			if ui.Button(c, s.SSH.Edit).FontSize(11).Radius(6).Clicked() {
 				chosen := key
@@ -273,7 +277,7 @@ func (a *App) sshPage(c *ui.Context, p palette) {
 			}
 		})
 	})
-	ui.Table(c, &a.sshTable, columns, len(a.sshKeys), func(row, col int) {
+	ui.Table(c, &a.sshTable, columns, len(keys), func(row, col int) {
 		cells[col](row)
 	}).Grow(1)
 }

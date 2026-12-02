@@ -934,7 +934,7 @@ func (a *App) sidebar(c *ui.Context, p palette) {
 		width = collapsedSidebarWidth
 	}
 	ui.Column(c).Width(width).FillHeight().
-		PaddingY(16).PaddingX(10).Gap(4).
+		PaddingY(10).PaddingX(10).
 		Background(p.theme.Surface).Children(func() {
 		a.sidebarHeader(c, p, s)
 		ui.Sidebar(c, &a.tabID, func() {
@@ -989,8 +989,15 @@ func foldedItemWidth(theme *ui.Theme) float32 {
 // for the mark and the button side by side, so the mark goes above and the
 // button below it.
 func (a *App) sidebarHeader(c *ui.Context, p palette, s *i18n.Strings) {
+	// Compact, so the header is as tall as the mark and its name rather
+	// than as tall as a full row: a 34-unit button around a 20-unit mark
+	// left a band of empty space above and below both.
 	toggle := func() {
-		iconButton(c, p, iconSidebar, s.Chrome.ToggleSidebar, s.Chrome.ToggleSidebar, func() {
+		if ui.Button(c, "").Label(s.Chrome.ToggleSidebar).Tooltip(s.Chrome.ToggleSidebar).
+			Height(26).Width(26).Padding(0).Radius(metrics.ControlRadius).
+			Center().Children(func() {
+			ui.Icon(c, iconSidebar).Size(14, 14)
+		}).Clicked() {
 			if a.sidebarFolded() {
 				a.sidebarCollapsed = false
 				a.sidebarAutoOpen = a.narrowWindow
@@ -998,10 +1005,10 @@ func (a *App) sidebarHeader(c *ui.Context, p palette, s *i18n.Strings) {
 			}
 			a.sidebarCollapsed = true
 			a.sidebarAutoOpen = false
-		})
+		}
 	}
 	if a.sidebarFolded() {
-		ui.Column(c).AlignItems(ui.Center).Gap(8).Padding(0, 0, 12).Children(func() {
+		ui.Column(c).AlignItems(ui.Center).Gap(6).Children(func() {
 			// Image, not Icon: the mark carries its own colors, and Icon
 			// would paint the whole plate and its line in the text color.
 			ui.Image(c, iconLogo).Size(22, 22)
@@ -1009,7 +1016,7 @@ func (a *App) sidebarHeader(c *ui.Context, p palette, s *i18n.Strings) {
 		})
 		return
 	}
-	ui.Column(c).PaddingX(4).Padding(0, 0, 12).Gap(4).Children(func() {
+	ui.Column(c).PaddingX(4).Gap(4).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Image(c, iconLogo).Size(20, 20)
 			ui.Text(c, s.App.Name).FontSize(16).Bold().Grow(1)

@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Sidebar icons say what their pages are: Ports shows a plug, Hosts a
+  host rack instead of the same document as Files, and Settings three
+  sliders instead of a spoked circle that read as a sun.
+- The sidebar keeps its mark and name closer to the pages: less padding
+  above and below, no extra gap under the header, and a compact fold
+  button, folded or not.
+
 ## [0.5.1] - 2026-12-02
 
 ### Changed

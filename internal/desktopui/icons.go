@@ -23,6 +23,7 @@ var (
 	iconFolder   *ui.SVG
 	iconFile     *ui.SVG
 	iconPort     *ui.SVG
+	iconHosts    *ui.SVG
 	iconProcess  *ui.SVG
 	iconNetwork  *ui.SVG
 	iconHandle   *ui.SVG
@@ -44,10 +45,17 @@ func icons() {
 		iconSearch = icon(`<circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 L14 14"/>`)
 		iconRefresh = icon(`<path d="M13.5 8a5.5 5.5 0 1 1-1.7-4"/><path d="M13.5 1.5v3h-3"/>`)
 		iconExport = icon(`<path d="M8 11V2.5"/><path d="M5 5.5 8 2.5l3 3"/><path d="M2.5 10.5v2a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-2"/>`)
-		iconSettings = icon(`<circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v1.8M8 12.7v1.8M1.5 8h1.8M12.7 8h1.8M3.4 3.4l1.3 1.3M11.3 11.3l1.3 1.3M12.6 3.4l-1.3 1.3M4.7 11.3l-1.3 1.3"/>`)
+		// Three sliders rather than a spoked circle, which read as a sun
+		// rather than as a setting to change.
+		iconSettings = icon(`<path d="M2 4h2.3M7.3 4h6.7M2 8h6.3M11.3 8h2.7M2 12h2.1M7.1 12h6.9"/>` +
+			`<circle cx="5.8" cy="4" r="1.5"/><circle cx="9.8" cy="8" r="1.5"/><circle cx="5.2" cy="12" r="1.5"/>`)
 		iconFolder = icon(`<path d="M1.5 4.5a1 1 0 0 1 1-1h3l1.5 2h5.5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-10a1 1 0 0 1-1-1z"/>`)
 		iconFile = icon(`<path d="M3.5 1.5h5l4 4v9h-9z"/><path d="M8.5 1.5v4h4"/>`)
-		iconPort = icon(`<circle cx="8" cy="8" r="2"/><path d="M8 1v5M8 10v5M1 8h5M10 8h5"/>`)
+		// A plug, because a port is where a connection attaches; the
+		// crosshair it had read as "locate".
+		iconPort = icon(`<path d="M5.5 1.5v3M10.5 1.5v3"/><path d="M4 4.5h8v2a4 4 0 0 1-8 0z"/><path d="M8 10.5v4"/>`)
+		// A host: two machines in a rack, distinct from Files' document.
+		iconHosts = icon(`<rect x="2.5" y="2" width="11" height="4.5" rx="1"/><rect x="2.5" y="9.5" width="11" height="4.5" rx="1"/><circle cx="5" cy="4.25" r="0.7"/><circle cx="5" cy="11.75" r="0.7"/>`)
 		iconProcess = icon(`<rect x="1.5" y="2.5" width="13" height="9" rx="1"/><path d="M5.5 14.5h5"/><path d="M8 11.5v3"/>`)
 		iconNetwork = icon(`<circle cx="8" cy="8" r="6"/><path d="M2 8h12"/><path d="M8 2c2 2 2 10 0 12M8 2c-2 2-2 10 0 12"/>`)
 		iconHandle = icon(`<path d="M6.5 9.5 9.5 6.5"/><path d="M7 4.5l1-1a2.8 2.8 0 0 1 4 4l-1 1"/><path d="M9 11.5l-1 1a2.8 2.8 0 0 1-4-4l1-1"/>`)
@@ -96,7 +104,7 @@ func pageIcon(id string) *ui.SVG {
 	case "files":
 		return iconFile
 	case "hosts":
-		return iconFile
+		return iconHosts
 	case "ssh":
 		return iconTerminal
 	case "handles":

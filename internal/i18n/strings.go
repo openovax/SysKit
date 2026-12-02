@@ -137,7 +137,6 @@ type Strings struct {
 		NetworkRecv        string
 		NetworkSend        string
 		NetworkSinceBoot   string
-		NetworkNote        string
 		NetworkNotMeasured string
 	}
 
@@ -665,7 +664,6 @@ var english = Strings{
 		NetworkRecv        string
 		NetworkSend        string
 		NetworkSinceBoot   string
-		NetworkNote        string
 		NetworkNotMeasured string
 	}{
 		Processes:          "Processes",
@@ -682,7 +680,6 @@ var english = Strings{
 		NetworkRecv:        "Received",
 		NetworkSend:        "Sent",
 		NetworkSinceBoot:   "since boot",
-		NetworkNote:        "Host-wide: this platform reports no per-application traffic.",
 		NetworkNotMeasured: "Not measured: this platform reports no network counters.",
 		Hint:               "Refresh to summarize this machine.",
 	},
@@ -1523,7 +1520,6 @@ var zhHans = Strings{
 		NetworkRecv        string
 		NetworkSend        string
 		NetworkSinceBoot   string
-		NetworkNote        string
 		NetworkNotMeasured string
 	}{
 		Processes:          "进程",
@@ -1540,7 +1536,6 @@ var zhHans = Strings{
 		NetworkRecv:        "接收",
 		NetworkSend:        "发送",
 		NetworkSinceBoot:   "自启动以来",
-		NetworkNote:        "整机统计：当前平台读不到按应用的网络流量。",
 		NetworkNotMeasured: "未采集：当前平台没有可用的网络计数器。",
 		Hint:               "点击刷新以汇总本机状态。",
 	},

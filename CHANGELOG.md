@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- MyGo's own controls speak the interface language: the update window,
+  a search field's clear button and the standard menus follow the chosen
+  or system language. A Chinese desktop no longer gets them in English.
+- Updated MyGo to 0.11.1 and gopsutil to 4.26.11, with the crypto and
+  compression modules they bring. The update brings faster layout and
+  drawing, and an updater that refuses HTTP redirects, keeps an update's
+  archive inside the app and stops unpacking at 8 GB.
+
+### Fixed
+
+- The overview's network card centres its received and sent figures and
+  no longer carries the note below them.
+
 ## [0.5.0] - 2026-12-02
 
 ### Changed

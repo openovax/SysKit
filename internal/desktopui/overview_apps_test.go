@@ -116,8 +116,11 @@ func TestAnEmptyRankingSaysSoInsteadOfShowingNothing(t *testing.T) {
 	}
 	// A measured network with no per-application rows still shows the
 	// machine's own traffic: there is a figure to read, just not a ranking.
-	if !strings.Contains(texts, "Host-wide: this platform reports no per-application traffic.") {
-		t.Errorf("the measured network card does not fall back to host-wide: %v", h.texts())
+	if !strings.Contains(texts, "Received") || !strings.Contains(texts, "Sent") {
+		t.Errorf("the measured network card shows no host traffic: %v", h.texts())
+	}
+	if strings.Contains(texts, "Host-wide:") {
+		t.Errorf("the network card still carries the host-wide note: %v", h.texts())
 	}
 }
 

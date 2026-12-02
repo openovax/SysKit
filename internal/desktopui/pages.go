@@ -261,13 +261,12 @@ func (a *App) networkCard(c *ui.Context, p palette, network domain.NetworkStats)
 			// The figures take the room a ranked list would, so that this
 			// card is the same size as the one beside it and the numbers sit
 			// in the middle of it rather than at the top of an empty box.
-			ui.Row(c).Grow(1).AlignItems(ui.Center).Gap(32).Children(func() {
+			ui.Row(c).Grow(1).Justify(ui.Center).AlignItems(ui.Center).Gap(32).Children(func() {
 				a.networkFigure(c, p, s.Overview.NetworkRecv, "↓",
 					network.RecvRate, network.RateKnown, network.RecvBytes, s.Overview.NetworkSinceBoot)
 				a.networkFigure(c, p, s.Overview.NetworkSend, "↑",
 					network.SendRate, network.RateKnown, network.SendBytes, s.Overview.NetworkSinceBoot)
 			})
-			caption(c, p, s.Overview.NetworkNote)
 		}).Grow(1)
 	})
 }

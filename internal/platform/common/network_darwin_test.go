@@ -347,17 +347,16 @@ func TestLsofConnectionSourceAcceptsEmptyExitOne(t *testing.T) {
 	}
 }
 
-func TestLsofConnectionSourceRejectsStderrOnSuccessfulExit(t *testing.T) {
+// A warning on stderr does not fail a listing lsof completed: the output
+// is the answer, and the warning is not.
+func TestLsofConnectionSourceIgnoresStderrOnSuccessfulExit(t *testing.T) {
 	source := lsofSourceReturning(lsofCommandResult{stderr: []byte("lsof: warning\n")})
 	stats, err := source.ConnectionsWithContext(context.Background(), "inet")
-	if err == nil {
-		t.Fatalf("stats = %#v, want stderr error", stats)
+	if err != nil {
+		t.Fatalf("error = %v, want none for a successful listing with a warning", err)
 	}
-	if !strings.Contains(err.Error(), "lsof: warning") {
-		t.Fatalf("error = %q, want stderr detail", err)
-	}
-	if stats != nil {
-		t.Fatalf("stats = %#v, want nil on stderr", stats)
+	if len(stats) != 0 {
+		t.Fatalf("stats = %#v, want none", stats)
 	}
 }
 

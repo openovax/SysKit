@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-02
+
 ### Changed
 
 - Sidebar icons say what their pages are: Ports shows a plug, Hosts a

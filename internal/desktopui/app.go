@@ -15,6 +15,10 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	// MyGo's own controls and dialogs say their words in the app's
+	// languages; the translations are packages an app without catalogs
+	// imports itself.
+	_ "github.com/egoist/mygo/locales/zh-Hans"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/openovax/syskit/internal/config"
@@ -384,6 +388,10 @@ func (a *App) ApplySettings(settings config.Config) {
 // there yet, which hangs the launch rather than failing it.
 func (a *App) ApplyToRuntime() {
 	a.applyTheme()
+	// MyGo's own controls - the update window, a search field's clear
+	// button - choose their text from the app's languages; without a list
+	// they stay English whatever this window says.
+	mygo.App.SetLanguages(i18n.English.Tag(), i18n.Chinese.Tag())
 	if a.languageChosen {
 		mygo.App.SetLocale(a.language.Tag())
 		return

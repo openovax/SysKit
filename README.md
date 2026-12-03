@@ -44,8 +44,9 @@ elevate itself. The desktop window can end a process the current user
 owns, or — on Windows — release a file by closing one of its handles,
 each after a confirmation; its Hosts page can also save an edited hosts
 file, and that one save asks the system for elevation; and its SSH page
-generates new keys in a directory it manages, with every other key shown
-read-only — see [Desktop app](#desktop-app). A system tool that changes
+manages keys in a directory it owns, showing keys it did not generate
+read-only until their edit dialog opens — see
+[Desktop app](#desktop-app). A system tool that changes
 state before it can explain it is harder to trust than one that only
 reports.
 
@@ -185,11 +186,13 @@ that asks for elevation, at the save.
   the applications that hold ports, and you open the one you want to read.
 - **Ending a process** is a confirmation, never a click: the dialog names
   the process, its PID and its command line, and warns that unsaved work
-  may be lost. SysKit asks politely first (SIGTERM) and offers the forced
-  signal only after that fails, as a separate decision.
+  may be lost. Where the platform has a polite signal SysKit asks first
+  (SIGTERM) and offers the forced signal only after that fails, as a
+  separate decision; Windows has none, so it offers the forced quit with
+  its warning instead.
 - **Settings** covers the appearance (system, light, dark), the language
-  (English, 中文), the auto-refresh period, and the build's version and
-  platform. Choices apply at once and are remembered.
+  (follow the system, English, 中文), the auto-refresh period, and the
+  build's version and platform. Choices apply at once and are remembered.
 - **Updates are signed releases.** The app checks GitHub for a newer
   version shortly after it starts and once a day, and the update window
   shows what changed, with Skip This Version and Remind Me Later. An
@@ -217,7 +220,8 @@ that asks for elevation, at the save.
   process, its uptime and its last line shown; one that listens beyond
   loopback asks first, and every tunnel the app started stops with it. Key
   choices are drop-downs, and a common-commands dialog lists the ssh lines
-  for the usual scenarios, ready to copy.
+  for the usual scenarios, ready to copy. See [docs/ssh.md](docs/ssh.md)
+  for the page in detail.
 - **The window opens where you ask.** A launcher can name the page, or ask
   a question directly: `SysKit --page ports`, `--file /var/log/system.log`,
   `--pid 1234`. An unknown page is an error listing the real ones, not a
@@ -273,8 +277,9 @@ adapter, and a platform adapter never knows that a UI exists.
 cmd/syskit/            CLI entrypoint
 cmd/syskit-gui/        desktop entrypoint
 internal/domain/       data models shared by every platform
+internal/app/          the service container the two interfaces share
 internal/ports/        the interfaces a platform must satisfy
-internal/platform/     the adapters, one directory per system
+internal/platform/     shared readers and the per-system adapters
 internal/service/      the business logic, composed from providers
 internal/cli/          commands, rendering, exit codes
 internal/desktop/      the window's state and controller, with no UI types
@@ -293,7 +298,7 @@ business code asks which operating system it runs on.
 | Capability | Linux | macOS | Windows |
 | --- | --- | --- | --- |
 | Processes | gopsutil / procfs | gopsutil / libproc | gopsutil / WinAPI |
-| Ports and connections | gopsutil / procfs | gopsutil / sysctl | gopsutil / IP Helper |
+| Ports and connections | gopsutil / procfs | lsof | gopsutil / IP Helper |
 | File owners | `/proc/PID/fd` | libproc | handle table |
 | Handles | file descriptors | file descriptors | system handles |
 

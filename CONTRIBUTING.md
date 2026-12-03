@@ -13,8 +13,8 @@ make one thing clearer, faster or safer, not add a subsystem.
 ## Requirements
 
 - Go 1.27.4 or newer. The code is pure Go; cgo is not needed.
-- The desktop app builds for the host OS only. It is developed against
-  macOS; Linux and Windows builds are checked by CI.
+- The desktop app builds for the host OS. CI builds and tests it on
+  macOS, Linux and Windows.
 
 ## Get set up
 
@@ -49,8 +49,8 @@ internals:
 - The desktop view is tested headless with MyGo's tester, which builds
   real frames and reads the text back. Write the test in terms of what a
   person would see.
-- Tests that read the real machine (rather than fixtures) are skipped
-  unless `SYSKIT_REAL=1` is set.
+- The real-machine drive (macOS) reads the machine it runs on, not
+  fixtures, and is skipped unless `SYSKIT_REAL=1` is set.
 
 To look at a page without a display, render it to a PNG:
 

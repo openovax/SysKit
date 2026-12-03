@@ -4,7 +4,7 @@
 
 | Version | Supported |
 | --- | --- |
-| 0.1.x | Yes |
+| 0.5.x | Yes |
 
 Only the latest release receives fixes.
 
@@ -45,7 +45,8 @@ Out of scope, because they are documented behavior:
 
 - processes or files a whole-machine scan cannot read without extra
   privileges are reported as partial results with warnings;
-- file lock state is always `unknown`;
+- byte-range locks are not reported: these platforms do not attribute
+  them to a process for an unprivileged caller;
 - the CLI cannot end a process, and the desktop app ends only processes
   the current user owns, after confirmation;
 - attacks that require running a modified binary.

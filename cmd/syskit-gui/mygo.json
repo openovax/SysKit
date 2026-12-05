@@ -2,7 +2,7 @@
   "name": "SysKit",
   "slug": "syskit",
   "identifier": "io.github.openovax.syskit",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "copyright": "SysKit contributors",
   "icon": "icon.png",
   "updates": {

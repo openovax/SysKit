@@ -7,6 +7,60 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-12-05
+
+### Changed
+
+- Whole-machine network traffic leaves out interfaces that only copy
+  traffic already counted: loopback, tunnels, bridges and virtual
+  adapters. On a development machine loopback alone was nearly half the
+  total.
+- The process page opens as a sortable list; the tree is one click away,
+  because on Unix one process parents the whole machine and a folded
+  tree hid every other row.
+- The Windows file scan learns this boot's handle type for files from a
+  temporary file it holds, so it skips handles that cannot name a file
+  instead of querying every one; a scan that cannot learn it stays
+  unfiltered and slower.
+- The CLI reads `--port` as decimal like the positional port, so `010`
+  is ten in both; a connection search covers the remote side too; and
+  `file owners` validates and scans the same trimmed path.
+- Packaging requires the signed update archive only when the signing key
+  is present, so a local `make package` works; CI collects from the
+  runner's own machine and checks the packaged CLI's version; releases
+  attach a SHA256SUMS verified from the files they publish, and a tag is
+  built only after CI passed for its commit.
+- The SSH page is documented in English, and the screenshots show the
+  current app.
+
+### Fixed
+
+- The process list keeps every process whose executable or command line
+  the system withholds. On Linux those are the kernel threads, which the
+  scan had dropped from the table and from the overview's count.
+- On macOS a file's holders are matched by the identity its descriptor
+  holds, so a file renamed or deleted while open still answers, and
+  another user's unreadable path no longer makes every answer partial.
+- The overview's network card says when per-application counters could
+  not be read this time instead of claiming the platform reports none,
+  and a nettop sample whose rows all failed reads as a failed
+  measurement, not as an empty ranking.
+- The ports table no longer blanks the owner, parent, state and command
+  line when a summary collection lands on it.
+- The CLI says what happened: 6 when a collection returned nothing
+  (overview, or a port query the scan could not answer), 5 when the port
+  has no listener, and `--csv` is refused before the scan where a
+  command has no list form.
+- A process with no readable start time says "unknown" instead of a
+  year-1 date, and the version comes from the module when no build flag
+  sets one.
+- Generating an SSH key creates the pair with O_EXCL: a name that
+  appeared meanwhile is reported, never replaced. On the Hosts page,
+  deleting one row no longer discards the other rows' unsaved edits.
+- Leaving a page cancels the collection it started, a summary no longer
+  blanks richer rows, the native menu bar follows the interface
+  language, and export and settings failures are translated.
+
 ## [0.5.2] - 2026-12-02
 
 ### Changed

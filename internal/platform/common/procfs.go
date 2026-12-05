@@ -185,6 +185,9 @@ func (p *ProcFSProvider) scanAll(ctx context.Context, query *FileQuery) ([]domai
 		}
 		owners = append(owners, files...)
 		if scanErr != nil {
+			if errors.Is(scanErr, ErrProcessEndedDuringScan) {
+				continue
+			}
 			scanErrors = append(scanErrors, fmt.Errorf("scan process %d: %w", pid, scanErr))
 		} else {
 			completedPIDs++
@@ -212,6 +215,11 @@ func (p *ProcFSProvider) scanProcess(ctx context.Context, pid int32, query *File
 		return nil, nil, ctxErr
 	}
 	if err != nil {
+		// Gone before its first file was read: the PID was listed a moment
+		// ago, so a whole-machine scan skips it rather than reporting it.
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, nil, fmt.Errorf("%w: PID %d: %w", ErrProcessEndedDuringScan, pid, err)
+		}
 		return nil, nil, p.mapProcessError(pid, "read start identity", err)
 	}
 

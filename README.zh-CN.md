@@ -147,6 +147,13 @@ syskit file list 1234               # 某个进程打开了哪些文件
 syskit handle list 1234             # 某个进程的文件描述符和句柄
 ```
 
+概览里的 `top_cpu_processes` 和 `top_memory_processes` 来自它的摘要扫描，只带
+名称、PID 和占用量；用户、命令行、线程数和状态由 `syskit process info` 读取。
+
+单次命令只读一次计数器，所以一次性输出里的 `cpu_percent` 是进程自启动以来的
+平均值，而不是当前瞬间；磁盘与网络的每秒速率也没有上一次采样可相减。桌面窗口
+会采样两次，显示的是两次采样之间的速率。
+
 ### 输出格式
 
 每条列表命令都会打印给人看的表格，或用 JSON、CSV 给脚本用：
@@ -340,7 +347,8 @@ make package PLATFORMS=darwin/arm64,darwin/amd64,windows/amd64
 
 `make package` 使用 MyGo 的打包：macOS 上为每种芯片生成 app bundle 和磁盘
 映像，Windows 上生成可执行文件和按用户安装的安装器，Linux 上生成可执行
-文件、桌面入口和归档。每个包目录同时附带 CLI，命名 `syskit-cli`。可发布
+文件、桌面入口和归档。构建目录同时附带 CLI，命名 `syskit-cli`；发布时它
+作为独立的 `syskit-cli-…` 资产上传，不放进安装器。可发布
 文件会复制到 `dist/`，Windows 安装器带 `-setup`。
 
 版本号来自 `cmd/syskit-gui/mygo.json`。发布时在那里改版本并推送 `vX.Y.Z`

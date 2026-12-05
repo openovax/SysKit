@@ -39,12 +39,20 @@ func TestParseNettopReadsEachProcessesTotals(t *testing.T) {
 	}
 }
 
-func TestParseNettopRejectsAMalformedRow(t *testing.T) {
-	if _, err := parseNettop("garbage\n"); err == nil {
-		t.Fatal("a malformed row was accepted")
+// One unreadable row must not discard the readable ones: a malformed line
+// used to fail the parse and blank the whole per-process ranking.
+func TestParseNettopSkipsMalformedRowsKeepsTheRest(t *testing.T) {
+	usage, err := parseNettop("garbage\n" +
+		"time,x\n" +
+		"13:00:00.0,remoted.139,,,10,20\n" +
+		"13:00:00.1,remoted.notapid,,,1,2\n" +
+		"13:00:00.2,other.7,,,notanumber,2\n" +
+		"13:00:00.3,other.8,,,1,notanumber\n")
+	if err != nil {
+		t.Fatalf("parse: %v", err)
 	}
-	if _, err := parseNettop("time,x\n13:00:00.0,remoted.notapid,,,1,2\n"); err == nil {
-		t.Fatal("a row without a numeric PID was accepted")
+	if len(usage) != 1 || usage[0].PID != 139 || usage[0].RecvBytes != 10 || usage[0].SendBytes != 20 {
+		t.Fatalf("usage = %+v, want only remoted's readable row", usage)
 	}
 }
 
@@ -55,6 +63,32 @@ func TestParseNettopKeepsADotInTheNameOutOfThePID(t *testing.T) {
 	}
 	if len(usage) != 1 || usage[0].PID != 4242 {
 		t.Fatalf("usage = %+v, want the PID after the last dot", usage)
+	}
+}
+
+// A format the parser no longer understands must not come back as "nothing
+// used the network": rows that all failed to parse are a failed measurement.
+func TestParseNettopReportsWhenNoRowCouldBeRead(t *testing.T) {
+	usage, err := parseNettop("time,,interface,state,bytes_in,bytes_out\n" +
+		"13:00:00.0,remoted.139,,,notanumber,20\n" +
+		"13:00:00.1,other.7,,,1,notanumber\n")
+	if err == nil {
+		t.Fatalf("usage = %+v, want an error for unreadable rows", usage)
+	}
+	if !strings.Contains(err.Error(), "rows") {
+		t.Fatalf("error = %v, want it to name the unreadable rows", err)
+	}
+}
+
+// A sample with only the header is a machine where no process moved traffic,
+// which is an answer rather than a failed read.
+func TestParseNettopAcceptsAHeaderWithoutRows(t *testing.T) {
+	usage, err := parseNettop("time,,interface,state,bytes_in,bytes_out\n")
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if len(usage) != 0 {
+		t.Fatalf("usage = %+v, want none", usage)
 	}
 }
 

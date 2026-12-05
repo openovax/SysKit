@@ -162,9 +162,14 @@ func TestALongValueShowsItsWholeAsATipOnHover(t *testing.T) {
 	if !ok {
 		t.Fatalf("the name is not on screen: %v", h.texts())
 	}
-	// The tip hangs on the cell's own text, so the pointer rests on it; the
-	// first column also holds the tree's indent and arrow.
-	h.tester.Move(row.X+4, row.Y+row.H/2)
+	// The tip hangs on the cell's own text, and the row matches the name as
+	// its label before its cells do: the pointer goes under the Name header,
+	// into the row.
+	header, ok := h.tester.Find("Name")
+	if !ok {
+		t.Fatalf("the Name header is not on screen: %v", h.texts())
+	}
+	h.tester.Move(header.X+20, row.Y+row.H/2)
 	h.tester.Frame()
 	// A resting pointer alone shows nothing: the tip waits out its delay.
 	h.tester.Advance(300 * time.Millisecond)

@@ -129,17 +129,23 @@ func TestRealMachineDrive(t *testing.T) {
 	all := len(h.app.Model.ProcessRows())
 	t.Logf("processes: %d rows, complete=%v warnings=%v", all, processes.Complete, processes.Warnings)
 
-	// Search filters what is held; it collects nothing.
-	h.app.Model.SetSearch("syskit")
+	// Search filters what is held; it collects nothing. It searches for this
+	// test binary, whose name the process table is sure to carry.
+	selfExe, err := os.Executable()
+	if err != nil {
+		t.Fatalf("locate the test binary: %v", err)
+	}
+	selfName := strings.TrimSuffix(filepath.Base(selfExe), filepath.Ext(selfExe))
+	h.app.Model.SetSearch(selfName)
 	h.tester.Frame()
 	filtered := h.app.Model.ProcessRows()
 	if len(filtered) == 0 || len(filtered) >= all {
-		t.Errorf("search filtered %d of %d rows", len(filtered), all)
+		t.Errorf("search %q filtered %d of %d rows", selfName, len(filtered), all)
 	}
 	for _, row := range filtered {
 		haystack := strings.ToLower(row.Process.Name + " " + row.Process.Username + " " +
 			row.Process.Executable + " " + row.Process.Cmdline)
-		if !strings.Contains(haystack, "syskit") {
+		if !strings.Contains(haystack, strings.ToLower(selfName)) {
 			t.Errorf("a row with nothing matching survived the search: %+v", row.Process)
 		}
 	}
@@ -165,6 +171,19 @@ func TestRealMachineDrive(t *testing.T) {
 	// Selecting a row shows its details.
 	self := strconv.Itoa(os.Getpid())
 	h.app.Model.SelectProcess(self)
+	h.tester.Frame()
+	// The confirmation shows the command line once the full read lands, and
+	// grows a line when it does: wait for that read, so the click below is
+	// aimed at the dialog as it stays.
+	for deadline := time.Now().Add(5 * time.Second); ; {
+		if _, ok := h.app.Model.ProcessDetail(self); ok {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the full read of process %s did not land", self)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 	h.tester.Frame()
 	exe, _ := os.Executable()
 	if !strings.Contains(strings.Join(h.texts(), " "), exe) {

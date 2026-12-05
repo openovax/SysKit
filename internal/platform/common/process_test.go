@@ -3,6 +3,7 @@ package common
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"runtime"
 	"sync"
@@ -526,18 +527,31 @@ func TestGetProcessUsesPIDNameWhenNameUnavailable(t *testing.T) {
 }
 
 func TestGetProcessTreatsVanishedHandleAsNotFound(t *testing.T) {
-	provider := &ProcessProvider{
-		source: &fakeProcessSource{
-			handles: map[int32]processHandle{
-				8: &fakeProcess{pid: 8, nameErr: gprocess.ErrorProcessNotRunning},
-			},
-			totalMemory: 1000,
-		},
-		workers: 1,
+	tests := []struct {
+		name     string
+		vanished error
+	}{
+		{name: "process not running", vanished: gprocess.ErrorProcessNotRunning},
+		// The identity read's ENOENT is /proc/<pid> gone on Linux, which is
+		// how a process that ended between the listing and the read reports.
+		{name: "identity entry missing", vanished: fs.ErrNotExist},
 	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			provider := &ProcessProvider{
+				source: &fakeProcessSource{
+					handles: map[int32]processHandle{
+						8: &fakeProcess{pid: 8, nameErr: tt.vanished},
+					},
+					totalMemory: 1000,
+				},
+				workers: 1,
+			}
 
-	if _, err := provider.GetProcess(context.Background(), 8); !errors.Is(err, domain.ErrProcessNotFound) {
-		t.Fatalf("error = %v, want process not found", err)
+			if _, err := provider.GetProcess(context.Background(), 8); !errors.Is(err, domain.ErrProcessNotFound) {
+				t.Fatalf("error = %v, want process not found", err)
+			}
+		})
 	}
 }
 
@@ -558,6 +572,54 @@ func TestListProcessesSkipsVanishedProcesses(t *testing.T) {
 	}
 	if len(processes) != 1 || processes[0].PID != 1 {
 		t.Fatalf("processes = %#v, want only PID 1", processes)
+	}
+}
+
+// A Linux kernel thread has no executable behind /proc/<pid>/exe: the
+// readlink answers ENOENT while the process is plainly running. That is a
+// missing field, not an ended process, and the thread belongs in the list.
+func TestListProcessesKeepsProcessesWhoseExecutableIsMissing(t *testing.T) {
+	source := &fakeProcessSource{
+		pids: []int32{2, 4},
+		handles: map[int32]processHandle{
+			2: &fakeProcess{pid: 2, name: "kthreadd", exeErr: fs.ErrNotExist, cmdlineErr: fs.ErrNotExist},
+			4: &fakeProcess{pid: 4, name: "kworker/0:1", exeErr: fs.ErrNotExist, cmdlineErr: fs.ErrNotExist},
+		},
+		totalMemory: 1000,
+	}
+	provider := &ProcessProvider{source: source, workers: 1}
+
+	processes, err := provider.ListProcesses(context.Background())
+	if err != nil {
+		t.Fatalf("ListProcesses error = %v, want none for missing optional fields", err)
+	}
+	if len(processes) != 2 {
+		t.Fatalf("%d processes, want both kernel threads: %+v", len(processes), processes)
+	}
+	if processes[0].Name != "kthreadd" || processes[1].Name != "kworker/0:1" {
+		t.Fatalf("processes = %+v, want kthreadd and kworker/0:1", processes)
+	}
+}
+
+// The identity read is the one that can say the process ended: its entry is
+// gone with the process, unlike the fields that can be absent from a live one.
+func TestListProcessesSkipsProcessWhoseNameEntryIsMissing(t *testing.T) {
+	source := &fakeProcessSource{
+		pids: []int32{1, 3},
+		handles: map[int32]processHandle{
+			1: &fakeProcess{pid: 1, name: "init"},
+			3: &fakeProcess{pid: 3, nameErr: fs.ErrNotExist},
+		},
+		totalMemory: 1000,
+	}
+	provider := &ProcessProvider{source: source, workers: 1}
+
+	processes, err := provider.ListProcesses(context.Background())
+	if err != nil {
+		t.Fatalf("ListProcesses error = %v", err)
+	}
+	if len(processes) != 1 || processes[0].PID != 1 {
+		t.Fatalf("processes = %+v, want only PID 1", processes)
 	}
 }
 

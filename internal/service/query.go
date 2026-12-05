@@ -114,11 +114,25 @@ func FilterPortsByQuery(items []domain.Port, query Query) []domain.Port {
 	})
 }
 
+// MatchConnection reports whether a connection matches, over both of its
+// endpoints, protocol, state and PID. A search for a remote host or port has
+// to look at the remote side: the local side alone made
+// `connections --search example.com` return nothing.
+func (q Query) MatchConnection(connection domain.Connection) bool {
+	return q.Matches(
+		connection.Protocol,
+		connection.LocalAddr,
+		strconv.FormatUint(uint64(connection.LocalPort), 10),
+		connection.RemoteAddr,
+		strconv.FormatUint(uint64(connection.RemotePort), 10),
+		connection.State,
+		strconv.FormatInt(int64(connection.PID), 10),
+	)
+}
+
 // FilterConnections keeps the connections the query matches, in order.
 func FilterConnections(items []domain.Connection, query Query) []domain.Connection {
-	return filterSlice(items, func(connection domain.Connection) bool {
-		return query.MatchPort(connection.Protocol, connection.LocalAddr, connection.LocalPort, connection.State, connection.PID, "")
-	})
+	return filterSlice(items, query.MatchConnection)
 }
 
 // FilterFiles keeps the file owners the query matches, in order.

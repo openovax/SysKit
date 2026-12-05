@@ -741,6 +741,103 @@ func TestWindowsProviderFindOwnersUsesOneSnapshotAndNumericPIDOrder(t *testing.T
 	}
 }
 
+// The probe handle names a file, so the index it reports is the File type's
+// index. A handle of another type carries a different index and is skipped
+// before the expensive duplicate and type query.
+func TestWindowsProviderFiltersHandlesByTypeIndexBeforeDuplicating(t *testing.T) {
+	query := `C:\Temp\missing.txt`
+	native := newFakeNativeAPI([]systemExtendedHandleEntry{
+		{UniqueProcessId: 7, HandleValue: 10, ObjectTypeIndex: 3},
+		{UniqueProcessId: 7, HandleValue: 2, ObjectTypeIndex: 7},
+		{UniqueProcessId: 9, HandleValue: 4, ObjectTypeIndex: 7},
+	})
+	native.paths[2] = query
+	native.paths[4] = query
+	native.createFileErr = windows.ERROR_FILE_NOT_FOUND
+	provider := newResourceProvider(native)
+	provider.probeFile = func() (fileTypeProbe, error) {
+		return fileTypeProbe{pid: 7, handle: 2, cleanup: func() {}}, nil
+	}
+
+	owners, err := provider.FindFileOwners(context.Background(), query)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []domain.FileOwner{
+		{PID: 7, Path: query, FD: "2"},
+		{PID: 9, Path: query, FD: "4"},
+	}
+	if !reflect.DeepEqual(owners, want) {
+		t.Fatalf("owners = %#v, want only the file-typed handles %#v", owners, want)
+	}
+	for _, call := range native.duplicateCalls {
+		if call.sourceHandle == 10 {
+			t.Fatalf("a non-file handle was duplicated: %#v", native.duplicateCalls)
+		}
+	}
+}
+
+// A probe the snapshot does not contain - a platform quirk, or a probe taken
+// wrong - leaves the scan unfiltered rather than answering with a subset.
+func TestWindowsProviderScansEveryHandleWhenTheProbeIsUnknown(t *testing.T) {
+	query := `C:\Temp\missing.txt`
+	native := newFakeNativeAPI([]systemExtendedHandleEntry{
+		{UniqueProcessId: 7, HandleValue: 10, ObjectTypeIndex: 3},
+		{UniqueProcessId: 7, HandleValue: 2, ObjectTypeIndex: 7},
+	})
+	native.objectTypes[10] = "Event"
+	native.paths[2] = query
+	native.createFileErr = windows.ERROR_FILE_NOT_FOUND
+	provider := newResourceProvider(native)
+	provider.probeFile = func() (fileTypeProbe, error) {
+		return fileTypeProbe{pid: 42, handle: 999, cleanup: func() {}}, nil
+	}
+
+	owners, err := provider.FindFileOwners(context.Background(), query)
+	if err != nil || len(owners) != 1 || owners[0].FD != "2" {
+		t.Fatalf("owners = %#v, %v; want the file handle found by an unfiltered scan", owners, err)
+	}
+	if len(native.duplicateCalls) != 2 {
+		t.Fatalf("duplicate calls = %#v, want every handle scanned", native.duplicateCalls)
+	}
+}
+
+func TestWindowsProviderProbeFailureLeavesTheScanUnfiltered(t *testing.T) {
+	query := `C:\Temp\missing.txt`
+	native := newFakeNativeAPI([]systemExtendedHandleEntry{
+		{UniqueProcessId: 7, HandleValue: 2, ObjectTypeIndex: 7},
+	})
+	native.paths[2] = query
+	native.createFileErr = windows.ERROR_FILE_NOT_FOUND
+	provider := newResourceProvider(native)
+	provider.probeFile = func() (fileTypeProbe, error) {
+		return fileTypeProbe{}, windows.ERROR_ACCESS_DENIED
+	}
+
+	owners, err := provider.FindFileOwners(context.Background(), query)
+	if err != nil || len(owners) != 1 || owners[0].FD != "2" {
+		t.Fatalf("owners = %#v, %v; want the owners found without a probe", owners, err)
+	}
+}
+
+func TestWindowsProviderTypeIndexFilterKeepsUnclassifiedEntries(t *testing.T) {
+	entries := []systemExtendedHandleEntry{
+		{UniqueProcessId: 1, HandleValue: 1, ObjectTypeIndex: 7},
+		{UniqueProcessId: 1, HandleValue: 2, ObjectTypeIndex: 3},
+		{UniqueProcessId: 1, HandleValue: 3, ObjectTypeIndex: 0},
+	}
+	filtered := filterEntriesByObjectType(entries, 7)
+	if len(filtered) != 2 || filtered[0].HandleValue != 1 || filtered[1].HandleValue != 3 {
+		t.Fatalf("filtered = %#v, want the file and unclassified handles", filtered)
+	}
+	if index, ok := objectTypeIndexOf(entries, 1, 3); ok || index != 0 {
+		t.Fatalf("an unclassified entry named type index %d, %v; want no answer", index, ok)
+	}
+	if index, ok := objectTypeIndexOf(entries, 1, 1); !ok || index != 7 {
+		t.Fatalf("known entry named type index %d, %v; want 7", index, ok)
+	}
+}
+
 func TestWindowsProviderMissingTargetUsesCaseInsensitiveNormalizedFallback(t *testing.T) {
 	native := newFakeNativeAPI([]systemExtendedHandleEntry{
 		{UniqueProcessId: 2, HandleValue: 10},

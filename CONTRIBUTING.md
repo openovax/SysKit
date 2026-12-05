@@ -60,8 +60,12 @@ SYSKIT_SCREENSHOTS=/tmp/shots SYSKIT_SCREENSHOTS_LANG=zh-Hans \
   go test ./internal/desktopui -run Screenshots
 ```
 
-The translated run writes names like `overview-zh-Hans.png`. The images
-in `docs/images/` are these renders, with the language suffix dropped.
+The translated run writes names like `overview-zh-Hans.png`. The renders
+in `docs/images/` are kept per language: `docs/images/en/` and
+`docs/images/zh/`, each holding the same five pages — `overview`,
+`processes`, `ports`, `network`, `files` — with the language suffix
+dropped. The READMEs pick the directory that matches their language; a
+new page or a changed layout updates both.
 
 ## Where code goes
 

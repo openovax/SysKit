@@ -270,5 +270,20 @@ jobs:
           done
           exit "$missing"
 
+      # A download that cannot be checked is only halfway useful: the
+      # sums are computed from the files this release actually attached,
+      # verified once in this job, then attached beside them.
+      - name: Write and verify SHA256SUMS
+        run: |
+          if gh release view "$TAG" --json assets --jq '.assets[].name' | grep -qxF SHA256SUMS; then
+            gh release delete-asset "$TAG" SHA256SUMS --yes
+          fi
+          mkdir -p "$RUNNER_TEMP/assets"
+          gh release download "$TAG" --dir "$RUNNER_TEMP/assets" --clobber
+          cd "$RUNNER_TEMP/assets"
+          sha256sum * > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          gh release upload "$TAG" SHA256SUMS --clobber
+
       - name: Publish the release
         run: gh release edit "$TAG" --draft=false --latest

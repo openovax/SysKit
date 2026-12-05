@@ -77,6 +77,20 @@ func writeWarningsChecked(w io.Writer, warnings []string) error {
 	return nil
 }
 
+// rejectCSV refuses --csv for a single-item command before the collection
+// runs. Checking only in writeResult meant the command scanned the machine,
+// refused the answer, and threw it away.
+func rejectCSV(command *cobra.Command, _ []string) error {
+	format, err := outputFormatOf(command)
+	if err != nil {
+		return err
+	}
+	if format == formatCSV {
+		return fmt.Errorf("--csv is not available for this command")
+	}
+	return nil
+}
+
 // writeResult prints a single item: JSON as it stands, otherwise the
 // command's own table. A single item has no CSV form, because what a
 // spreadsheet opens is a list.

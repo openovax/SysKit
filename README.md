@@ -159,6 +159,15 @@ syskit file list 1234               # which files a process holds open
 syskit handle list 1234             # a process's descriptors and handles
 ```
 
+The overview's `top_cpu_processes` and `top_memory_processes` are ranked from
+its summary scan: name, PID and usage only. `syskit process info` reads the
+user, command line, threads and state of one PID.
+
+A single command reads the counters once. `cpu_percent` in one-shot output is
+therefore the process's lifetime average rather than this instant, and a
+per-second disk or network rate has no earlier sample to subtract; the
+desktop window samples twice and shows the interval.
+
 ### Output formats
 
 Every list command prints a table for people, or JSON and CSV for scripts:
@@ -241,6 +250,7 @@ save.
   (showing an unknown server key before trusting it, then recording it in
   known_hosts), verifies connections step by step, and runs `-L`, `-R` and
   `-D` tunnels with logs and a local dial test. See
+  [docs/ssh.en.md](docs/ssh.en.md); the Chinese original is
   [docs/ssh.md](docs/ssh.md).
 - **The window opens where you ask.** `SysKit --page ports`,
   `--file /var/log/system.log`, `--pid 1234`. An unknown page is an error
@@ -373,8 +383,9 @@ make package PLATFORMS=darwin/arm64,darwin/amd64,windows/amd64
 
 `make package` runs MyGo's packaging: an app bundle and a disk image per
 chip on macOS, an executable and per-user installer on Windows, an
-executable with a desktop entry and archives on Linux. Each package also
-carries the CLI as `syskit-cli`. Publishable files are copied to `dist/`
+executable with a desktop entry and archives on Linux. The build directory
+also carries the CLI as `syskit-cli`; in a release it is uploaded as its own
+`syskit-cli-…` asset rather than inside the installer. Publishable files are copied to `dist/`
 under their release names, with `-setup` for the Windows installer.
 
 The version comes from `cmd/syskit-gui/mygo.json`. A release bumps it

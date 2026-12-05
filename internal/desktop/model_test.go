@@ -81,6 +81,57 @@ func TestThePortsSummaryMarksTheListAndYieldsToANewerFullRead(t *testing.T) {
 	}
 }
 
+// A ports collection running while the process page is open answers with a
+// summary, which carries no owner, parent, state or command line. It is the
+// newer answer for the counters and for which processes exist, but it must
+// not blank the columns the table was read with.
+func TestANewerPortsSummaryKeepsTheFullRowsColumns(t *testing.T) {
+	model := loadedProcesses(t, []domain.Process{
+		{PID: 10, Name: "node", Username: "dev", Cmdline: "node server.js", PPID: 1, Status: "running", CPUPercent: 1.5},
+		{PID: 20, Name: "gone", Username: "dev"},
+	})
+	summary := domain.Result[[]domain.Process]{
+		Data: []domain.Process{
+			{PID: 10, Name: "node", CPUPercent: 9.5},
+			{PID: 30, Name: "new", CPUPercent: 0.5},
+		},
+		Complete: true,
+	}
+	model.Apply(PortsLoadedEvent{
+		Gen:          2,
+		Result:       domain.Result[[]domain.Port]{Data: []domain.Port{{Protocol: "tcp", LocalPort: 3000}}},
+		Processes:    &summary,
+		ProcessesGen: 2,
+	})
+
+	rows := model.Processes().Rows
+	if len(rows) != 2 {
+		t.Fatalf("%d rows, want the summary's two", len(rows))
+	}
+	var node, fresh *domain.Process
+	for i := range rows {
+		switch rows[i].PID {
+		case 10:
+			node = &rows[i]
+		case 30:
+			fresh = &rows[i]
+		}
+	}
+	if node == nil || fresh == nil {
+		t.Fatalf("rows = %+v, want PIDs 10 and 30", rows)
+	}
+	if node.Username != "dev" || node.Cmdline != "node server.js" ||
+		node.PPID != 1 || node.Status != "running" {
+		t.Errorf("node lost its full row's fields: %+v", node)
+	}
+	if node.CPUPercent != 9.5 {
+		t.Errorf("node CPU = %v, want the summary's newer 9.5", node.CPUPercent)
+	}
+	if model.ProcessesSummary() {
+		t.Error("the merged list is still marked as a summary")
+	}
+}
+
 // The details card reads fields the periodic table list leaves out, so it
 // asks for one process in full; the ask is made once, and the answer lives
 // only as long as the list it describes.

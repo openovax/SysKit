@@ -10,6 +10,7 @@ import (
 func loadProcessTree(t *testing.T) *harness {
 	t.Helper()
 	h := newHarness(t, nil)
+	h.app.viewAsTree = true
 	h.app.Model.SetTab(desktop.TabProcesses)
 	h.app.Model.Apply(desktop.ProcessesLoadedEvent{
 		Gen: 1,
@@ -64,6 +65,15 @@ func TestClearingASearchFoldsWhatItOpened(t *testing.T) {
 	}
 	if h.hasText("shell") || h.hasText("builder") {
 		t.Errorf("the cleared search left its folders open: %v", h.texts())
+	}
+}
+
+// The page opens as the list: a tree folded to its roots shows nothing on a
+// Unix where one process parents the rest.
+func TestProcessPageOpensAsList(t *testing.T) {
+	h := newHarness(t, nil)
+	if h.app.viewAsTree {
+		t.Fatal("the processes page opens as a tree")
 	}
 }
 

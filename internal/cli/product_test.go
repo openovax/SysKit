@@ -94,6 +94,27 @@ func TestCSVIsRefusedWhereThereAreNoRows(t *testing.T) {
 	}
 }
 
+func TestCSVIsRefusedBeforeTheCollectionRuns(t *testing.T) {
+	// process info can be slow on a busy machine, and the flag is known to
+	// be wrong before the read starts: the validator must answer without
+	// touching the provider.
+	system := &fakeSystem{processes: []domain.Process{{PID: 10, Name: "server"}}}
+	_, _, err := executeWithSystem(t, system, Options{Version: "test"}, "process", "info", "10", "--csv")
+	if err == nil || !strings.Contains(err.Error(), "csv") {
+		t.Fatalf("error = %v, want a --csv refusal", err)
+	}
+	if system.getCalls != 0 {
+		t.Fatalf("GetProcess calls = %d, want the flag refused before the read", system.getCalls)
+	}
+	_, _, err = executeWithSystem(t, system, Options{Version: "test"}, "overview", "--csv")
+	if err == nil {
+		t.Fatal("overview accepted --csv")
+	}
+	if system.listCalls != 0 {
+		t.Fatalf("ListProcesses calls = %d, want none", system.listCalls)
+	}
+}
+
 func TestOverviewSummarizesOnePass(t *testing.T) {
 	system := &fakeSystem{
 		processes: []domain.Process{
@@ -126,6 +147,47 @@ func TestOverviewSummarizesOnePass(t *testing.T) {
 	}
 	if len(data.TopMemoryProcesses) != 2 || data.TopMemoryProcesses[0].Name != "worker" {
 		t.Errorf("top memory %+v, want worker first", data.TopMemoryProcesses)
+	}
+}
+
+// A summary whose every section failed has nothing to say: printing a page
+// of zeros would state the machine is idle when the truth is unread, so the
+// command fails like any other collection.
+func TestOverviewWithEverySectionDownIsACollectionFailure(t *testing.T) {
+	system := &fakeSystem{
+		listErr:        domain.ErrPermissionDenied,
+		portsErr:       domain.ErrPermissionDenied,
+		connectionsErr: domain.ErrPermissionDenied,
+	}
+	stdout, _, err := executeWithSystem(t, system, Options{Version: "test"}, "overview")
+	if err == nil {
+		t.Fatal("an empty summary from three failed sections was accepted")
+	}
+	if code := ExitCode(err); code != 6 {
+		t.Fatalf("exit code = %d, want 6", code)
+	}
+	if !strings.Contains(err.Error(), "no data") {
+		t.Fatalf("error = %q, want it to say the summary had no data", err)
+	}
+	if stdout != "" {
+		t.Fatalf("stdout = %q, want no page of zeros", stdout)
+	}
+}
+
+func TestOverviewTableRanksCPUAboveMemory(t *testing.T) {
+	system := &fakeSystem{processes: []domain.Process{
+		{PID: 10, Name: "idle", CPUPercent: 0.5, CPUTimeSeconds: 12},
+		{PID: 11, Name: "busy", CPUPercent: 42, CPUTimeSeconds: 300},
+	}}
+	stdout, _, err := executeWithSystem(t, system, Options{Version: "test"}, "overview")
+	if err != nil {
+		t.Fatalf("overview: %v", err)
+	}
+	requireContains(t, stdout, "CPU_SECONDS", "busy", "idle")
+	// The busiest process must be printed before the idle one; the memory
+	// table below repeats the names, so compare their first appearance.
+	if strings.Index(stdout, "busy") > strings.Index(stdout, "idle") {
+		t.Errorf("busy is ranked below idle:\n%s", stdout)
 	}
 }
 

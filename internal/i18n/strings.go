@@ -87,26 +87,29 @@ type Strings struct {
 
 	// Chrome is the toolbar and the status line every page shares.
 	Chrome struct {
-		Search          string
-		SearchHint      string
-		Refresh         string
-		ExportCSV       string
-		AutoRefresh     string
-		AutoRefreshHint string
-		Columns         string
-		ExpandAll       string
-		CollapseAll     string
-		ToggleSidebar   string
-		Stop            string
-		ForceStop       string
-		Loading         string
-		Copy            string
-		Copied          string
-		Live            string
-		LiveHint        string
-		View            string
-		Tree            string
-		List            string
+		Search           string
+		SearchHint       string
+		Refresh          string
+		ExportCSV        string
+		AutoRefresh      string
+		AutoRefreshHint  string
+		Columns          string
+		ExpandAll        string
+		CollapseAll      string
+		ToggleSidebar    string
+		Stop             string
+		ForceStop        string
+		Loading          string
+		Copy             string
+		Copied           string
+		Live             string
+		LiveHint         string
+		View             string
+		Tree             string
+		List             string
+		ExportFailed     string
+		ExportCSVDialog  string
+		SettingsNotSaved string
 	}
 
 	// Status is the state of a collection, as the header reports it.
@@ -122,22 +125,24 @@ type Strings struct {
 
 	// Overview is the summary page.
 	Overview struct {
-		Processes          string
-		TCPPorts           string
-		UDPPorts           string
-		Connections        string
-		TopMemory          string
-		TopCPU             string
-		TopDisk            string
-		TopNetwork         string
-		NoMemory           string
-		Hint               string
-		NothingRanked      string
-		NetworkTitle       string
-		NetworkRecv        string
-		NetworkSend        string
-		NetworkSinceBoot   string
-		NetworkNotMeasured string
+		Processes                string
+		TCPPorts                 string
+		UDPPorts                 string
+		Connections              string
+		TopMemory                string
+		TopCPU                   string
+		TopDisk                  string
+		TopNetwork               string
+		NoMemory                 string
+		Hint                     string
+		NothingRanked            string
+		NetworkTitle             string
+		NetworkRecv              string
+		NetworkSend              string
+		NetworkSinceBoot         string
+		NetworkNotMeasured       string
+		NetworkPerAppNotMeasured string
+		NetworkPerAppFailed      string
 	}
 
 	// Tables are the column headers, by page.
@@ -511,6 +516,7 @@ type Strings struct {
 		UpdatesHint    string
 		CheckUpdates   string
 		SaveFailed     string
+		UnknownTab     string
 	}
 
 	// Common is what several places say.
@@ -589,47 +595,53 @@ var english = Strings{
 		Settings:  "Settings",
 	},
 	Chrome: struct {
-		Search          string
-		SearchHint      string
-		Refresh         string
-		ExportCSV       string
-		AutoRefresh     string
-		AutoRefreshHint string
-		Columns         string
-		ExpandAll       string
-		CollapseAll     string
-		ToggleSidebar   string
-		Stop            string
-		ForceStop       string
-		Loading         string
-		Copy            string
-		Copied          string
-		Live            string
-		LiveHint        string
-		View            string
-		Tree            string
-		List            string
+		Search           string
+		SearchHint       string
+		Refresh          string
+		ExportCSV        string
+		AutoRefresh      string
+		AutoRefreshHint  string
+		Columns          string
+		ExpandAll        string
+		CollapseAll      string
+		ToggleSidebar    string
+		Stop             string
+		ForceStop        string
+		Loading          string
+		Copy             string
+		Copied           string
+		Live             string
+		LiveHint         string
+		View             string
+		Tree             string
+		List             string
+		ExportFailed     string
+		ExportCSVDialog  string
+		SettingsNotSaved string
 	}{
-		Search:          "Search",
-		SearchHint:      "Filter what is shown",
-		Refresh:         "Refresh",
-		ExportCSV:       "Export CSV",
-		AutoRefresh:     "Auto-refresh",
-		AutoRefreshHint: "Collect again every few seconds",
-		Columns:         "Columns",
-		ExpandAll:       "Expand all",
-		CollapseAll:     "Collapse all",
-		ToggleSidebar:   "Show or hide the sidebar",
-		Stop:            "Stop",
-		ForceStop:       "Force stop",
-		Loading:         "Loading",
-		Copy:            "Copy",
-		Copied:          "Copied",
-		Live:            "Live",
-		LiveHint:        "Updates while this window is in front",
-		View:            "View",
-		Tree:            "Tree",
-		List:            "List",
+		Search:           "Search",
+		SearchHint:       "Filter what is shown",
+		Refresh:          "Refresh",
+		ExportCSV:        "Export CSV",
+		ExportFailed:     "Export failed",
+		ExportCSVDialog:  "Export as CSV",
+		SettingsNotSaved: "Settings not saved",
+		AutoRefresh:      "Auto-refresh",
+		AutoRefreshHint:  "Collect again every few seconds",
+		Columns:          "Columns",
+		ExpandAll:        "Expand all",
+		CollapseAll:      "Collapse all",
+		ToggleSidebar:    "Show or hide the sidebar",
+		Stop:             "Stop",
+		ForceStop:        "Force stop",
+		Loading:          "Loading",
+		Copy:             "Copy",
+		Copied:           "Copied",
+		Live:             "Live",
+		LiveHint:         "Updates while this window is in front",
+		View:             "View",
+		Tree:             "Tree",
+		List:             "List",
 	},
 	Status: struct {
 		Loading   string
@@ -649,39 +661,43 @@ var english = Strings{
 		Of:        "of",
 	},
 	Overview: struct {
-		Processes          string
-		TCPPorts           string
-		UDPPorts           string
-		Connections        string
-		TopMemory          string
-		TopCPU             string
-		TopDisk            string
-		TopNetwork         string
-		NoMemory           string
-		Hint               string
-		NothingRanked      string
-		NetworkTitle       string
-		NetworkRecv        string
-		NetworkSend        string
-		NetworkSinceBoot   string
-		NetworkNotMeasured string
+		Processes                string
+		TCPPorts                 string
+		UDPPorts                 string
+		Connections              string
+		TopMemory                string
+		TopCPU                   string
+		TopDisk                  string
+		TopNetwork               string
+		NoMemory                 string
+		Hint                     string
+		NothingRanked            string
+		NetworkTitle             string
+		NetworkRecv              string
+		NetworkSend              string
+		NetworkSinceBoot         string
+		NetworkNotMeasured       string
+		NetworkPerAppNotMeasured string
+		NetworkPerAppFailed      string
 	}{
-		Processes:          "Processes",
-		TCPPorts:           "TCP ports",
-		UDPPorts:           "UDP ports",
-		Connections:        "Connections",
-		TopMemory:          "Largest resident sets",
-		TopCPU:             "Busiest processors",
-		TopDisk:            "Most disk I/O",
-		TopNetwork:         "Most network traffic",
-		NoMemory:           "No process memory reported.",
-		NothingRanked:      "Nothing to rank here.",
-		NetworkTitle:       "Network throughput",
-		NetworkRecv:        "Received",
-		NetworkSend:        "Sent",
-		NetworkSinceBoot:   "since boot",
-		NetworkNotMeasured: "Not measured: this platform reports no network counters.",
-		Hint:               "Refresh to summarize this machine.",
+		Processes:                "Processes",
+		TCPPorts:                 "TCP ports",
+		UDPPorts:                 "UDP ports",
+		Connections:              "Connections",
+		TopMemory:                "Largest resident sets",
+		TopCPU:                   "Busiest processors",
+		TopDisk:                  "Most disk I/O",
+		TopNetwork:               "Most network traffic",
+		NoMemory:                 "No process memory reported.",
+		NothingRanked:            "Nothing to rank here.",
+		NetworkTitle:             "Network throughput",
+		NetworkRecv:              "Received",
+		NetworkSend:              "Sent",
+		NetworkSinceBoot:         "since boot",
+		NetworkNotMeasured:       "Not measured: this platform reports no network counters.",
+		NetworkPerAppNotMeasured: "Machine-wide only: this platform reports no per-application counters.",
+		NetworkPerAppFailed:      "Per-application counters could not be read this time; the figures cover the machine.",
+		Hint:                     "Refresh to summarize this machine.",
 	},
 	Tables: struct {
 		PID         string
@@ -1341,6 +1357,7 @@ var english = Strings{
 		UpdatesHint    string
 		CheckUpdates   string
 		SaveFailed     string
+		UnknownTab     string
 	}{
 		Title:          "Settings",
 		Appearance:     "Appearance",
@@ -1365,6 +1382,7 @@ var english = Strings{
 		UpdatesHint:    "SysKit checks for a newer build shortly after it starts, and once a day.",
 		CheckUpdates:   "Check for updates",
 		SaveFailed:     "Settings could not be saved: %v",
+		UnknownTab:     "The saved page %q does not exist; showing the overview.",
 	},
 	ProcessState: struct {
 		Running   string
@@ -1445,47 +1463,53 @@ var zhHans = Strings{
 		Settings:  "设置",
 	},
 	Chrome: struct {
-		Search          string
-		SearchHint      string
-		Refresh         string
-		ExportCSV       string
-		AutoRefresh     string
-		AutoRefreshHint string
-		Columns         string
-		ExpandAll       string
-		CollapseAll     string
-		ToggleSidebar   string
-		Stop            string
-		ForceStop       string
-		Loading         string
-		Copy            string
-		Copied          string
-		Live            string
-		LiveHint        string
-		View            string
-		Tree            string
-		List            string
+		Search           string
+		SearchHint       string
+		Refresh          string
+		ExportCSV        string
+		AutoRefresh      string
+		AutoRefreshHint  string
+		Columns          string
+		ExpandAll        string
+		CollapseAll      string
+		ToggleSidebar    string
+		Stop             string
+		ForceStop        string
+		Loading          string
+		Copy             string
+		Copied           string
+		Live             string
+		LiveHint         string
+		View             string
+		Tree             string
+		List             string
+		ExportFailed     string
+		ExportCSVDialog  string
+		SettingsNotSaved string
 	}{
-		Search:          "搜索",
-		SearchHint:      "过滤当前列表",
-		Refresh:         "刷新",
-		ExportCSV:       "导出 CSV",
-		AutoRefresh:     "自动刷新",
-		AutoRefreshHint: "每隔几秒重新采集一次",
-		Columns:         "列",
-		ExpandAll:       "全部展开",
-		CollapseAll:     "全部折叠",
-		ToggleSidebar:   "显示或隐藏侧栏",
-		Stop:            "停止",
-		ForceStop:       "强制停止",
-		Loading:         "加载中",
-		Copy:            "复制",
-		Copied:          "已复制",
-		Live:            "实时",
-		LiveHint:        "窗口在前台时自动更新",
-		View:            "视图",
-		Tree:            "树状",
-		List:            "列表",
+		Search:           "搜索",
+		SearchHint:       "过滤当前列表",
+		Refresh:          "刷新",
+		ExportCSV:        "导出 CSV",
+		ExportFailed:     "导出失败",
+		ExportCSVDialog:  "导出为 CSV",
+		SettingsNotSaved: "设置未保存",
+		AutoRefresh:      "自动刷新",
+		AutoRefreshHint:  "每隔几秒重新采集一次",
+		Columns:          "列",
+		ExpandAll:        "全部展开",
+		CollapseAll:      "全部折叠",
+		ToggleSidebar:    "显示或隐藏侧栏",
+		Stop:             "停止",
+		ForceStop:        "强制停止",
+		Loading:          "加载中",
+		Copy:             "复制",
+		Copied:           "已复制",
+		Live:             "实时",
+		LiveHint:         "窗口在前台时自动更新",
+		View:             "视图",
+		Tree:             "树状",
+		List:             "列表",
 	},
 	Status: struct {
 		Loading   string
@@ -1505,39 +1529,43 @@ var zhHans = Strings{
 		Of:        "/",
 	},
 	Overview: struct {
-		Processes          string
-		TCPPorts           string
-		UDPPorts           string
-		Connections        string
-		TopMemory          string
-		TopCPU             string
-		TopDisk            string
-		TopNetwork         string
-		NoMemory           string
-		Hint               string
-		NothingRanked      string
-		NetworkTitle       string
-		NetworkRecv        string
-		NetworkSend        string
-		NetworkSinceBoot   string
-		NetworkNotMeasured string
+		Processes                string
+		TCPPorts                 string
+		UDPPorts                 string
+		Connections              string
+		TopMemory                string
+		TopCPU                   string
+		TopDisk                  string
+		TopNetwork               string
+		NoMemory                 string
+		Hint                     string
+		NothingRanked            string
+		NetworkTitle             string
+		NetworkRecv              string
+		NetworkSend              string
+		NetworkSinceBoot         string
+		NetworkNotMeasured       string
+		NetworkPerAppNotMeasured string
+		NetworkPerAppFailed      string
 	}{
-		Processes:          "进程",
-		TCPPorts:           "TCP 端口",
-		UDPPorts:           "UDP 端口",
-		Connections:        "连接",
-		TopMemory:          "内存占用最高",
-		TopCPU:             "CPU 占用最高",
-		TopDisk:            "磁盘读写最多",
-		TopNetwork:         "网络流量最多",
-		NoMemory:           "未获取到进程内存信息。",
-		NothingRanked:      "该项暂无可排序数据。",
-		NetworkTitle:       "网络吞吐",
-		NetworkRecv:        "接收",
-		NetworkSend:        "发送",
-		NetworkSinceBoot:   "自启动以来",
-		NetworkNotMeasured: "未采集：当前平台没有可用的网络计数器。",
-		Hint:               "点击刷新以汇总本机状态。",
+		Processes:                "进程",
+		TCPPorts:                 "TCP 端口",
+		UDPPorts:                 "UDP 端口",
+		Connections:              "连接",
+		TopMemory:                "内存占用最高",
+		TopCPU:                   "CPU 占用最高",
+		TopDisk:                  "磁盘读写最多",
+		TopNetwork:               "网络流量最多",
+		NoMemory:                 "未获取到进程内存信息。",
+		NothingRanked:            "该项暂无可排序数据。",
+		NetworkTitle:             "网络吞吐",
+		NetworkRecv:              "接收",
+		NetworkSend:              "发送",
+		NetworkSinceBoot:         "自启动以来",
+		NetworkNotMeasured:       "未采集：当前平台没有可用的网络计数器。",
+		NetworkPerAppNotMeasured: "仅整机：当前平台没有按应用统计的网络计数器。",
+		NetworkPerAppFailed:      "本次未能读取按应用流量，以上为整机数据。",
+		Hint:                     "点击刷新以汇总本机状态。",
 	},
 	Tables: struct {
 		PID         string
@@ -2197,6 +2225,7 @@ var zhHans = Strings{
 		UpdatesHint    string
 		CheckUpdates   string
 		SaveFailed     string
+		UnknownTab     string
 	}{
 		Title:          "设置",
 		Appearance:     "外观",
@@ -2221,6 +2250,7 @@ var zhHans = Strings{
 		UpdatesHint:    "启动后不久检查一次新版本，之后每天一次。",
 		CheckUpdates:   "检查更新",
 		SaveFailed:     "设置无法保存：%v",
+		UnknownTab:     "保存的页面 %q 不存在，已显示概览。",
 	},
 	ProcessState: struct {
 		Running   string

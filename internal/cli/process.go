@@ -76,9 +76,10 @@ func newProcessSearchCommand(container *app.Container, options *globalOptions) *
 
 func newProcessInfoCommand(container *app.Container, options *globalOptions) *cobra.Command {
 	return &cobra.Command{
-		Use:   "info <pid>",
-		Short: "Show process details",
-		Args:  cobra.ExactArgs(1),
+		Use:     "info <pid>",
+		Short:   "Show process details",
+		Args:    cobra.ExactArgs(1),
+		PreRunE: rejectCSV,
 		RunE: func(command *cobra.Command, args []string) error {
 			value, err := strconv.ParseInt(args[0], 10, 32)
 			if err != nil || value <= 0 {
@@ -150,11 +151,18 @@ func renderProcessInfo(w io.Writer, process *domain.Process) error {
 	memory := metricCell(process.MetricsUnknown, fmt.Sprintf("%.2f", process.MemoryPercent))
 	threads := metricCell(process.MetricsUnknown, strconv.FormatInt(int64(process.Threads), 10))
 	cpuTime := metricCell(process.MetricsUnknown, fmt.Sprintf("%.2f", process.CPUTimeSeconds))
+	// A platform that withheld the start time leaves the zero time, which
+	// would otherwise print as year 1: "unknown" says the same thing without
+	// pretending it is a date.
+	startTime := "unknown"
+	if !process.StartTime.IsZero() {
+		startTime = process.StartTime.Format(time.RFC3339)
+	}
 	if _, err := fmt.Fprintf(writer,
 		"PID\t%d\nPPID\t%d\nName\t%s\nExecutable\t%s\nCmdline\t%s\nUsername\t%s\nCPU%%\t%s\nRSS bytes\t%s\nMemory%%\t%s\nThreads\t%s\nStart time\t%s\nStatus\t%s\nCPU time seconds\t%s\n",
 		process.PID, process.PPID, process.Name, process.Executable, process.Cmdline, process.Username,
 		cpu, rss, memory, threads,
-		process.StartTime.Format(time.RFC3339), process.Status, cpuTime); err != nil {
+		startTime, process.Status, cpuTime); err != nil {
 		return err
 	}
 	return writer.Flush()

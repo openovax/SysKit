@@ -459,6 +459,36 @@ func TestProcFSProviderWholeScanCompletedPIDWithoutOwnersIsPartial(t *testing.T)
 	}
 }
 
+// A PID listed a moment ago and gone before its first read is normal on a
+// whole-machine scan: skipping it must not make the answer partial. Asking
+// about that PID alone still answers "no such process".
+func TestProcFSProviderWholeScanSkipsPIDGoneBeforeFirstRead(t *testing.T) {
+	root := t.TempDir()
+	gonePID, livePID := int32(2), int32(10)
+	makeProcess(t, root, gonePID)
+	makeProcess(t, root, livePID)
+	provider := newProcFSProvider(root)
+	goneStat := filepath.Join(root, strconv.Itoa(int(gonePID)), "stat")
+	provider.readFile = func(path string) ([]byte, error) {
+		if path == goneStat {
+			return nil, os.ErrNotExist
+		}
+		return os.ReadFile(path)
+	}
+
+	owners, err := provider.FindFileOwners(context.Background(), filepath.Join(t.TempDir(), "missing"))
+	if err != nil {
+		t.Fatalf("whole scan reported a PID that ended: %v", err)
+	}
+	if len(owners) != 0 {
+		t.Fatalf("owners = %#v, want none", owners)
+	}
+
+	if _, err := provider.FindProcessFiles(context.Background(), gonePID); !errors.Is(err, domain.ErrProcessNotFound) {
+		t.Fatalf("direct scan error = %v, want process not found", err)
+	}
+}
+
 func TestProcFSProviderWholeScanOwnersWithoutCompletedPIDStayPartial(t *testing.T) {
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {

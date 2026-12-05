@@ -75,7 +75,7 @@ func (a *App) overviewPage(c *ui.Context, p palette) {
 			if len(data.TopNetworkApps) > 0 {
 				a.appCard(c, p, s.Overview.TopNetwork, networkRows(data.TopNetworkApps))
 			} else if data.Network.Measured {
-				a.networkCard(c, p, data.Network)
+				a.networkCard(c, p, data.Network, data.NetworkPerApp, data.NetworkPerAppFailed)
 			} else {
 				a.notMeasuredCard(c, p, s.Overview.NetworkTitle, s.Overview.NetworkNotMeasured)
 			}
@@ -253,7 +253,7 @@ func (a *App) notMeasuredCard(c *ui.Context, p palette, title, reason string) {
 
 // networkCard shows the machine's own traffic: the rate since the last
 // collection on top, the totals since boot underneath.
-func (a *App) networkCard(c *ui.Context, p palette, network domain.NetworkStats) {
+func (a *App) networkCard(c *ui.Context, p palette, network domain.NetworkStats, perApp, perAppFailed bool) {
 	s := a.strings
 	ui.Column(c).Grow(1).Basis(0).Children(func() {
 		card(c, p, func() {
@@ -267,6 +267,15 @@ func (a *App) networkCard(c *ui.Context, p palette, network domain.NetworkStats)
 				a.networkFigure(c, p, s.Overview.NetworkSend, "↑",
 					network.SendRate, network.RateKnown, network.SendBytes, s.Overview.NetworkSinceBoot)
 			})
+			// These totals cover the machine. Saying so is what keeps an
+			// empty ranking from reading as "no application used the
+			// network" on a platform without per-process counters.
+			switch {
+			case perAppFailed:
+				caption(c, p, s.Overview.NetworkPerAppFailed)
+			case !perApp:
+				caption(c, p, s.Overview.NetworkPerAppNotMeasured)
+			}
 		}).Grow(1)
 	})
 }
@@ -376,48 +385,48 @@ func (a *App) processesPage(c *ui.Context, p palette) {
 		columns = append(columns, column)
 		cells = append(cells, cell)
 	}
-	add(ui.TableColumn{Title: s.Tables.PID, ID: "pid", Width: 96, Sortable: true}, func(row int) {
+	add(ui.TableColumn{Title: s.Tables.PID, ID: "pid", Width: 88, Sortable: true}, func(row int) {
 		a.copyableText(c, p, strconv.FormatInt(int64(rows[row].Process.PID), 10), s.Tables.PID)
 	})
 	if !a.narrow() {
-		add(ui.TableColumn{Title: s.Tables.PPID, ID: "ppid", Width: 70}, func(row int) {
+		add(ui.TableColumn{Title: s.Tables.PPID, ID: "ppid", Width: 84}, func(row int) {
 			ui.Text(c, strconv.FormatInt(int64(rows[row].Process.PPID), 10)).SingleLine()
 		})
 	}
-	add(ui.TableColumn{Title: s.Tables.Name, ID: "name", Sortable: true}, func(row int) {
+	add(ui.TableColumn{Title: s.Tables.Name, ID: "name", MinWidth: 144, Sortable: true}, func(row int) {
 		a.copyableText(c, p, rows[row].Process.Name, s.Tables.Name)
 	})
 	add(ui.TableColumn{Title: s.Tables.CPU, ID: "cpu", Width: 78, Align: ui.End, Sortable: true}, func(row int) {
 		process := rows[row].Process
 		ui.Text(c, metricOrDash(process.MetricsUnknown, fmt.Sprintf("%.1f", process.CPUPercent))).SingleLine()
 	})
-	add(ui.TableColumn{Title: s.Tables.Memory, ID: "memory", Width: 96, Align: ui.End, Sortable: true}, func(row int) {
+	add(ui.TableColumn{Title: s.Tables.Memory, ID: "memory", Width: 84, Align: ui.End, Sortable: true}, func(row int) {
 		process := rows[row].Process
 		ui.Text(c, metricOrDash(process.MetricsUnknown, formatBytes(process.MemoryRSS))).SingleLine()
 	})
 	if !a.narrow() {
-		add(ui.TableColumn{Title: s.Tables.DiskRead, ID: "disk_read", Width: 84, Align: ui.End, Sortable: true}, func(row int) {
+		add(ui.TableColumn{Title: s.Tables.DiskRead, ID: "disk_read", Width: 94, Align: ui.End, Sortable: true}, func(row int) {
 			process := rows[row].Process
 			ui.Text(c, metricOrDash(process.MetricsUnknown, formatRate(process.DiskReadRate))).SingleLine()
 		})
-		add(ui.TableColumn{Title: s.Tables.DiskWrite, ID: "disk_write", Width: 84, Align: ui.End, Sortable: true}, func(row int) {
+		add(ui.TableColumn{Title: s.Tables.DiskWrite, ID: "disk_write", Width: 94, Align: ui.End, Sortable: true}, func(row int) {
 			process := rows[row].Process
 			ui.Text(c, metricOrDash(process.MetricsUnknown, formatRate(process.DiskWriteRate))).SingleLine()
 		})
 		// A process's network traffic has no per-process counter on Windows,
 		// which Task Manager does not show either; the connections it holds do
 		// have one, and the number is what the column carries.
-		add(ui.TableColumn{Title: s.Tables.Connections, ID: "connections", Width: 76, Align: ui.End, Sortable: true}, func(row int) {
+		add(ui.TableColumn{Title: s.Tables.Connections, ID: "connections", Width: 64, Align: ui.End, Sortable: true}, func(row int) {
 			if !rows[row].ConnectionsKnown {
 				ui.Text(c, "—").SingleLine()
 				return
 			}
 			ui.Text(c, strconv.Itoa(rows[row].Connections)).SingleLine()
 		})
-		add(ui.TableColumn{Title: s.Tables.User, ID: "user", Width: 120}, func(row int) {
+		add(ui.TableColumn{Title: s.Tables.User, ID: "user", Width: 88}, func(row int) {
 			ui.Text(c, accountName(rows[row].Process.Username)).SingleLine()
 		})
-		add(ui.TableColumn{Title: s.Tables.Status, ID: "status", Width: 84}, func(row int) {
+		add(ui.TableColumn{Title: s.Tables.Status, ID: "status", Width: 76}, func(row int) {
 			// The platform reports a state in its own words; the reader
 			// gets theirs.
 			ui.Text(c, s.ProcessStateName(rows[row].Process.Status)).SingleLine()
@@ -544,14 +553,14 @@ func (a *App) processesTreePage(c *ui.Context, p palette, s *i18n.Strings) {
 	}
 	// The name leads, because the outline indents the row it opens and draws
 	// the arrow in the first column.
-	add(ui.TableColumn{Title: s.Tables.Name, ID: "name", Sortable: true}, func(key string) {
+	add(ui.TableColumn{Title: s.Tables.Name, ID: "name", MinWidth: 144, Sortable: true}, func(key string) {
 		a.copyableText(c, p, byKey[key].Row.Process.Name, s.Tables.Name)
 	})
-	add(ui.TableColumn{Title: s.Tables.PID, ID: "pid", Width: 96, Sortable: true}, func(key string) {
+	add(ui.TableColumn{Title: s.Tables.PID, ID: "pid", Width: 88, Sortable: true}, func(key string) {
 		a.copyableText(c, p, strconv.FormatInt(int64(byKey[key].Row.Process.PID), 10), s.Tables.PID)
 	})
 	if !a.narrow() {
-		add(ui.TableColumn{Title: s.Tables.PPID, ID: "ppid", Width: 70}, func(key string) {
+		add(ui.TableColumn{Title: s.Tables.PPID, ID: "ppid", Width: 84}, func(key string) {
 			ui.Text(c, strconv.FormatInt(int64(byKey[key].Row.Process.PPID), 10)).SingleLine()
 		})
 	}
@@ -559,20 +568,20 @@ func (a *App) processesTreePage(c *ui.Context, p palette, s *i18n.Strings) {
 		process := byKey[key].Row.Process
 		ui.Text(c, metricOrDash(process.MetricsUnknown, fmt.Sprintf("%.1f", process.CPUPercent))).SingleLine()
 	})
-	add(ui.TableColumn{Title: s.Tables.Memory, ID: "memory", Width: 96, Align: ui.End, Sortable: true}, func(key string) {
+	add(ui.TableColumn{Title: s.Tables.Memory, ID: "memory", Width: 84, Align: ui.End, Sortable: true}, func(key string) {
 		process := byKey[key].Row.Process
 		ui.Text(c, metricOrDash(process.MetricsUnknown, formatBytes(process.MemoryRSS))).SingleLine()
 	})
 	if !a.narrow() {
-		add(ui.TableColumn{Title: s.Tables.DiskRead, ID: "disk_read", Width: 84, Align: ui.End, Sortable: true}, func(key string) {
+		add(ui.TableColumn{Title: s.Tables.DiskRead, ID: "disk_read", Width: 94, Align: ui.End, Sortable: true}, func(key string) {
 			process := byKey[key].Row.Process
 			ui.Text(c, metricOrDash(process.MetricsUnknown, formatRate(process.DiskReadRate))).SingleLine()
 		})
-		add(ui.TableColumn{Title: s.Tables.DiskWrite, ID: "disk_write", Width: 84, Align: ui.End, Sortable: true}, func(key string) {
+		add(ui.TableColumn{Title: s.Tables.DiskWrite, ID: "disk_write", Width: 94, Align: ui.End, Sortable: true}, func(key string) {
 			process := byKey[key].Row.Process
 			ui.Text(c, metricOrDash(process.MetricsUnknown, formatRate(process.DiskWriteRate))).SingleLine()
 		})
-		add(ui.TableColumn{Title: s.Tables.Connections, ID: "connections", Width: 76, Align: ui.End, Sortable: true}, func(key string) {
+		add(ui.TableColumn{Title: s.Tables.Connections, ID: "connections", Width: 64, Align: ui.End, Sortable: true}, func(key string) {
 			row := byKey[key].Row
 			if !row.ConnectionsKnown {
 				ui.Text(c, "—").SingleLine()
@@ -580,10 +589,10 @@ func (a *App) processesTreePage(c *ui.Context, p palette, s *i18n.Strings) {
 			}
 			ui.Text(c, strconv.Itoa(row.Connections)).SingleLine()
 		})
-		add(ui.TableColumn{Title: s.Tables.User, ID: "user", Width: 120}, func(key string) {
+		add(ui.TableColumn{Title: s.Tables.User, ID: "user", Width: 88}, func(key string) {
 			ui.Text(c, accountName(byKey[key].Row.Process.Username)).SingleLine()
 		})
-		add(ui.TableColumn{Title: s.Tables.Status, ID: "status", Width: 84}, func(key string) {
+		add(ui.TableColumn{Title: s.Tables.Status, ID: "status", Width: 76}, func(key string) {
 			ui.Text(c, s.ProcessStateName(byKey[key].Row.Process.Status)).SingleLine()
 		})
 	}

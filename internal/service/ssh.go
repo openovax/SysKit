@@ -193,6 +193,8 @@ func (s *SSHService) Generate(ctx context.Context, spec domain.SSHKeySpec) (doma
 		return domain.SSHKey{}, err
 	}
 	base := filepath.Join(dir, name+"_"+algorithm)
+	// A quick refusal before the expensive marshal; the writes below decide
+	// it again with O_EXCL, which is what closes the race.
 	if _, err := os.Stat(base); err == nil {
 		return domain.SSHKey{}, domain.ErrSSHKeyExists
 	}
@@ -219,16 +221,25 @@ func (s *SSHService) Generate(ctx context.Context, spec domain.SSHKeySpec) (doma
 		authorized = append(bytes.TrimSuffix(authorized, []byte("\n")), []byte(" "+comment+"\n")...)
 	}
 
-	if err := os.WriteFile(base, pem.EncodeToMemory(block), 0o600); err != nil {
+	// The pair is created with O_EXCL rather than written by path: between
+	// the check above and this write another generation - or a key the
+	// person just copied in - could take the name, and a plain write would
+	// then replace a key this call never read.
+	if err := writeNewFile(base, pem.EncodeToMemory(block), 0o600); err != nil {
+		if errors.Is(err, os.ErrExist) {
+			return domain.SSHKey{}, domain.ErrSSHKeyExists
+		}
 		return domain.SSHKey{}, err
 	}
 	if err := s.provider.SecurePrivateKey(base); err != nil {
 		os.Remove(base)
 		return domain.SSHKey{}, err
 	}
-	if err := os.WriteFile(base+".pub", authorized, 0o644); err != nil {
+	if err := writeNewFile(base+".pub", authorized, 0o644); err != nil {
 		os.Remove(base)
-		os.Remove(base + ".pub")
+		if errors.Is(err, os.ErrExist) {
+			return domain.SSHKey{}, domain.ErrSSHKeyExists
+		}
 		return domain.SSHKey{}, err
 	}
 
@@ -305,4 +316,24 @@ func readSSHPublicFile(path string) (ssh.PublicKey, string, bool) {
 		return nil, "", false
 	}
 	return pub, comment, true
+}
+
+// writeNewFile writes a file only if the path does not exist, so that a
+// concurrent generation or a key the person placed there is never replaced.
+// The caller maps os.ErrExist to ErrSSHKeyExists; a partial file is removed.
+func writeNewFile(path string, data []byte, perm os.FileMode) error {
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
+	if err != nil {
+		return err
+	}
+	if _, err := file.Write(data); err != nil {
+		file.Close()
+		os.Remove(path)
+		return err
+	}
+	if err := file.Close(); err != nil {
+		os.Remove(path)
+		return err
+	}
+	return nil
 }

@@ -266,8 +266,9 @@ func (w *structWindow) guardClose() {
 // the application menu, as Mac apps offer it; elsewhere it joins the view
 // menu, since the application menu exists only on macOS.
 func appMenu(window *structWindow, view *desktopui.App) *mygo.Menu {
+	refreshLabel, viewLabel := view.MenuLabels()
 	viewItems := []*mygo.MenuItem{
-		{Label: "Refresh", Accelerator: "CmdOrCtrl+R", Click: func(*mygo.MenuItem, *mygo.Window) {
+		{Label: refreshLabel, Accelerator: "CmdOrCtrl+R", Click: func(*mygo.MenuItem, *mygo.Window) {
 			window.win.Update(view.Refresh)
 		}},
 		mygo.Separator(),
@@ -287,7 +288,7 @@ func appMenu(window *structWindow, view *desktopui.App) *mygo.Menu {
 	viewItems = append(viewItems, &mygo.MenuItem{Role: mygo.RoleToggleFullScreen})
 	return mygo.NewMenu([]*mygo.MenuItem{
 		{Role: mygo.RoleAppMenu, Submenu: appItems},
-		{Label: "View", Submenu: viewItems},
+		{Label: viewLabel, Submenu: viewItems},
 		{Role: mygo.RoleEditMenu},
 		{Role: mygo.RoleWindowMenu},
 	})

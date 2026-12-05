@@ -23,7 +23,9 @@ type Overview struct {
 	// TopMemoryProcesses and TopCPUProcesses hold up to five processes each,
 	// ranked by what they are using: what the CLI reports when a person
 	// needs a PID to act on. The desktop page shows applications instead,
-	// through TopCPUApps and TopMemoryApps.
+	// through TopCPUApps and TopMemoryApps. They come from the overview's
+	// summary scan, so they carry the name, PID and usage but not the user,
+	// command line, threads or state that "process info" reads.
 	TopMemoryProcesses []Process `json:"top_memory_processes,omitempty"`
 	TopCPUProcesses    []Process `json:"top_cpu_processes,omitempty"`
 
@@ -48,6 +50,16 @@ type Overview struct {
 	// Network is the machine's own network traffic, which is what the
 	// overview can measure: per-process counters are not portable.
 	Network NetworkStats `json:"network"`
+	// NetworkPerApp says whether the platform reported per-process byte
+	// counters, so TopNetworkApps is a ranking rather than a section the
+	// platform cannot fill. Linux and Windows report only machine-wide
+	// totals; the page then says the figure covers the machine, not each
+	// application, instead of implying nothing moved traffic.
+	NetworkPerApp bool `json:"network_per_app"`
+	// NetworkPerAppFailed says the platform does report per-process
+	// counters but this collection could not read them, which is a failed
+	// measurement to retry, not a platform that cannot measure.
+	NetworkPerAppFailed bool `json:"network_per_app_failed"`
 
 	CollectedAt time.Time `json:"collected_at"`
 }

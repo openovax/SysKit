@@ -35,6 +35,13 @@ func NewContainer() *Container {
 
 func NewContainerWithSystem(system ports.System) *Container {
 	processes := service.NewProcessService(system)
+	// The sampler turns counters into rates against its own previous read.
+	// The overview and the ports page scan on their own clocks while the
+	// process page is closed, so a shared sampler measured the CPU and disk
+	// rates of one page over the gap since another page's scan. Each
+	// collector gets its own.
+	ranking := service.NewProcessService(system)
+	portOwners := service.NewProcessService(system)
 	_, canReleaseHandles := system.(ports.FileHandleCloser)
 	var hosts *service.HostsService
 	if provider, ok := system.(ports.HostsProvider); ok {
@@ -46,10 +53,10 @@ func NewContainerWithSystem(system ports.System) *Container {
 	}
 	return &Container{
 		Processes:             processes,
-		Network:               service.NewNetworkService(system, processes),
+		Network:               service.NewNetworkService(system, portOwners),
 		Files:                 service.NewFileServiceWithProcessService(system, processes),
 		Handles:               service.NewHandleServiceWithProcessService(system, processes),
-		Overview:              service.NewOverviewService(processes, system),
+		Overview:              service.NewOverviewService(ranking, system),
 		Doctor:                service.NewDoctorService(system),
 		Terminator:            service.NewTerminator(system),
 		CanReleaseFileHandles: canReleaseHandles,

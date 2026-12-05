@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os/user"
 	"runtime"
 	"sort"
@@ -352,11 +353,18 @@ func (p *ProcessProvider) readProcess(ctx context.Context, pid int32, totalMemor
 	// could not be read, so that a renderer shows "unknown" rather than a
 	// positional zero that looks like a measurement.
 	metricsUnknown := false
-	recordError := func(field string, err error, required bool) bool {
+	recordError := func(field string, err error, required, identity bool) bool {
 		if err == nil {
 			return false
 		}
-		if errors.Is(err, gprocess.ErrorProcessNotRunning) {
+		// Only the identity read can say the process ended. A missing entry
+		// there is /proc/<pid> itself being gone, which left unrecognised
+		// kept a phantom "pid-N" row whose counters all read zero. Every
+		// other field can be missing from a live process: a Linux kernel
+		// thread has no /proc/<pid>/exe and a zombie no command line, so
+		// treating their ENOENT as an ended process dropped every kernel
+		// thread from the list.
+		if errors.Is(err, gprocess.ErrorProcessNotRunning) || (identity && errors.Is(err, fs.ErrNotExist)) {
 			return true
 		}
 		if required {
@@ -366,7 +374,7 @@ func (p *ProcessProvider) readProcess(ctx context.Context, pid int32, totalMemor
 	}
 
 	name, err := readWithContext(ctx, handle.NameWithContext)
-	if recordError("name", err, false) {
+	if recordError("name", err, false, true) {
 		return nil, true, nil
 	}
 	process.Name = name
@@ -375,22 +383,22 @@ func (p *ProcessProvider) readProcess(ctx context.Context, pid int32, totalMemor
 	}
 
 	process.Executable, err = readWithContext(ctx, handle.ExeWithContext)
-	if recordError("executable", err, false) {
+	if recordError("executable", err, false, false) {
 		return nil, true, nil
 	}
 	if detail == detailFull {
 		process.Cmdline, err = readWithContext(ctx, handle.CmdlineWithContext)
-		if recordError("command line", err, false) {
+		if recordError("command line", err, false, false) {
 			return nil, true, nil
 		}
 	}
 	if detail >= detailTable {
 		process.PPID, err = readWithContext(ctx, handle.PpidWithContext)
-		if recordError("parent PID", err, false) {
+		if recordError("parent PID", err, false, false) {
 			return nil, true, nil
 		}
 		process.Username, err = readWithContext(ctx, handle.UsernameWithContext)
-		if recordError("username", err, false) {
+		if recordError("username", err, false, false) {
 			return nil, true, nil
 		}
 	}
@@ -398,7 +406,7 @@ func (p *ProcessProvider) readProcess(ctx context.Context, pid int32, totalMemor
 	if err != nil {
 		metricsUnknown = true
 	}
-	if recordError("CPU percent", err, false) {
+	if recordError("CPU percent", err, false, false) {
 		return nil, true, nil
 	}
 
@@ -406,7 +414,7 @@ func (p *ProcessProvider) readProcess(ctx context.Context, pid int32, totalMemor
 	if err != nil {
 		metricsUnknown = true
 	}
-	if recordError("memory info", err, false) {
+	if recordError("memory info", err, false, false) {
 		return nil, true, nil
 	}
 	if memoryInfo == nil {
@@ -424,12 +432,12 @@ func (p *ProcessProvider) readProcess(ctx context.Context, pid int32, totalMemor
 		if err != nil {
 			metricsUnknown = true
 		}
-		if recordError("thread count", err, false) {
+		if recordError("thread count", err, false, false) {
 			return nil, true, nil
 		}
 	}
 	createTimeMillis, err := readWithContext(ctx, handle.CreateTimeWithContext)
-	if recordError("create time", err, true) {
+	if recordError("create time", err, true, false) {
 		return nil, true, nil
 	}
 	if err == nil {
@@ -444,7 +452,7 @@ func (p *ProcessProvider) readProcess(ctx context.Context, pid int32, totalMemor
 			process.Status = strings.Join(statuses, ",")
 		} else {
 			statuses, err := readWithContext(ctx, handle.StatusWithContext)
-			if recordError("status", err, false) {
+			if recordError("status", err, false, false) {
 				return nil, true, nil
 			}
 			process.Status = strings.Join(statuses, ",")
@@ -455,7 +463,7 @@ func (p *ProcessProvider) readProcess(ctx context.Context, pid int32, totalMemor
 	if err != nil {
 		metricsUnknown = true
 	}
-	if recordError("CPU times", err, false) {
+	if recordError("CPU times", err, false, false) {
 		return nil, true, nil
 	}
 	if times == nil {

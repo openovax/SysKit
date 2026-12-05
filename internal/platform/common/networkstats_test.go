@@ -63,6 +63,36 @@ func TestNetworkStatsTurnsCountersIntoARate(t *testing.T) {
 	}
 }
 
+// The machine's traffic is what crossed a physical interface: loopback
+// sockets, tunnels and bridges re-count bytes that are already counted
+// elsewhere, so their counters are left out.
+func TestNetworkStatsLeavesOutVirtualInterfaces(t *testing.T) {
+	source := &fakeCounterSource{counters: []gnet.IOCountersStat{
+		{Name: "en0", BytesRecv: 1000, BytesSent: 2000},
+		{Name: "Ethernet", BytesRecv: 100, BytesSent: 200},
+		{Name: "lo0", BytesRecv: 9000, BytesSent: 9000},
+		{Name: "lo", BytesRecv: 9000, BytesSent: 9000},
+		{Name: "utun3", BytesRecv: 5000, BytesSent: 5000},
+		{Name: "awdl0", BytesRecv: 4000, BytesSent: 4000},
+		{Name: "llw0", BytesRecv: 4000, BytesSent: 4000},
+		{Name: "gif0", BytesRecv: 3000, BytesSent: 3000},
+		{Name: "stf0", BytesRecv: 3000, BytesSent: 3000},
+		{Name: "bridge0", BytesRecv: 3000, BytesSent: 3000},
+		{Name: "docker0", BytesRecv: 3000, BytesSent: 3000},
+		{Name: "vEthernet (Default Switch)", BytesRecv: 3000, BytesSent: 3000},
+		{Name: "Loopback Pseudo-Interface 1", BytesRecv: 3000, BytesSent: 3000},
+		{Name: "Teredo Tunneling Pseudo-Interface", BytesRecv: 3000, BytesSent: 3000},
+	}}
+	provider := &NetworkStatsProvider{source: source, now: func() time.Time { return time.Unix(100, 0) }}
+	stats, err := provider.NetworkStats(context.Background())
+	if err != nil {
+		t.Fatalf("NetworkStats: %v", err)
+	}
+	if stats.RecvBytes != 1100 || stats.SendBytes != 2200 {
+		t.Errorf("totals = %d/%d, want the physical interfaces only (1100/2200)", stats.RecvBytes, stats.SendBytes)
+	}
+}
+
 func TestNetworkStatsDoesNotReportANegativeRateAfterACounterResets(t *testing.T) {
 	now := time.Unix(100, 0)
 	source := &fakeCounterSource{counters: []gnet.IOCountersStat{{BytesRecv: 5000, BytesSent: 5000}}}

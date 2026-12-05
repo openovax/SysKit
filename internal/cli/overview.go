@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"runtime"
+	"strings"
 	"text/tabwriter"
 	"time"
 
@@ -16,15 +17,29 @@ import (
 
 func newOverviewCommand(container *app.Container, options *globalOptions) *cobra.Command {
 	return &cobra.Command{
-		Use:   "overview",
-		Short: "Summarize the machine: processes, ports and connections",
-		Args:  cobra.NoArgs,
+		Use:     "overview",
+		Short:   "Summarize the machine: processes, ports and connections",
+		Args:    cobra.NoArgs,
+		PreRunE: rejectCSV,
 		RunE: func(command *cobra.Command, _ []string) error {
 			ctx, cancel := context.WithTimeout(command.Context(), options.timeout)
 			defer cancel()
 			result, err := container.Overview.Overview(ctx)
 			if err != nil {
 				return newCollectionError(err)
+			}
+			// Every section failed and there is nothing to report: that is a
+			// failed collection (exit 6), not an empty machine. Partial
+			// answers still print, with their warnings, and exit 0.
+			overview := result.Data
+			if !result.Complete &&
+				overview.Processes == 0 && overview.TCPPorts == 0 && overview.UDPPorts == 0 &&
+				overview.TCPConnections == 0 && overview.UDPConnections == 0 {
+				reason := strings.Join(result.Warnings, "; ")
+				if reason == "" {
+					reason = "collection incomplete"
+				}
+				return newCollectionError(fmt.Errorf("overview returned no data: %s", reason))
 			}
 			return writeResult(command, result, renderOverview)
 		},
@@ -61,6 +76,17 @@ func renderOverview(w io.Writer, overview domain.Overview) error {
 	for _, row := range rows {
 		if _, err := fmt.Fprintf(writer, "%s\t%s\n", row.name, row.value); err != nil {
 			return err
+		}
+	}
+	if len(overview.TopCPUProcesses) > 0 {
+		if _, err := fmt.Fprintln(writer, "\nPID\tNAME\tCPU%\tCPU_SECONDS"); err != nil {
+			return err
+		}
+		for _, process := range overview.TopCPUProcesses {
+			if _, err := fmt.Fprintf(writer, "%d\t%s\t%.2f\t%.2f\n",
+				process.PID, process.Name, process.CPUPercent, process.CPUTimeSeconds); err != nil {
+				return err
+			}
 		}
 	}
 	if len(overview.TopMemoryProcesses) > 0 {

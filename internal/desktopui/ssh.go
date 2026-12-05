@@ -249,7 +249,7 @@ func (a *App) sshPage(c *ui.Context, p palette) {
 			ui.Text(c, s.SSH.PermUnknown).FontSize(11).TextColor(p.muted()).SingleLine()
 		}
 	})
-	add(ui.TableColumn{Title: s.SSH.Agent, ID: "agent", Width: 70}, func(row int) {
+	add(ui.TableColumn{Title: s.SSH.Agent, ID: "agent", Width: 88}, func(row int) {
 		key := keys[row]
 		text, color := s.SSH.AgentUnknown, p.muted()
 		if key.AgentKnown {

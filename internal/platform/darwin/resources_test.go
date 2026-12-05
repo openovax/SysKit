@@ -98,6 +98,33 @@ func TestDarwinProviderListsVNodeAndSocket(t *testing.T) {
 	}
 }
 
+// A PID that answered the listing with ESRCH had already exited: a
+// whole-machine scan skips it instead of warning, while a scan of that PID
+// alone still answers "no such process".
+func TestDarwinWholeScanSkipsPIDGoneBeforeFirstRead(t *testing.T) {
+	lib := &fakeLibproc{
+		identity:      processIdentity{7, 11},
+		identityErr:   syscall.ESRCH,
+		identityErrAt: map[int32]int{2: 1},
+	}
+	provider := newResourceProvider(lib, func(context.Context) ([]int32, error) { return []int32{2, 7}, nil })
+	owners, err := provider.FindFileOwners(context.Background(), filepath.Join(t.TempDir(), "missing"))
+	if err != nil {
+		t.Fatalf("whole scan reported a PID that ended: %v", err)
+	}
+	if len(owners) != 0 {
+		t.Fatalf("owners = %#v, want none", owners)
+	}
+
+	direct := newResourceProvider(&fakeLibproc{
+		identityErr:   syscall.ESRCH,
+		identityErrAt: map[int32]int{2: 1},
+	}, func(context.Context) ([]int32, error) { return []int32{2}, nil })
+	if _, err := direct.FindProcessFiles(context.Background(), 2); !errors.Is(err, domain.ErrProcessNotFound) {
+		t.Fatalf("direct scan error = %v, want process not found", err)
+	}
+}
+
 func TestDarwinProviderMapsHandleTypesAndSortsFDs(t *testing.T) {
 	lib := &fakeLibproc{
 		identity: processIdentity{7, 11},
@@ -1112,6 +1139,51 @@ func writeDarwinTestFile(t *testing.T, path string) {
 	t.Helper()
 	if err := os.WriteFile(path, []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// vnodeStatFor is the identity libproc reports for the file at path.
+func vnodeStatFor(t *testing.T, path string) vinfoStat {
+	t.Helper()
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	system, ok := info.Sys().(*syscall.Stat_t)
+	if !ok {
+		t.Fatalf("stat %s has no syscall.Stat_t", path)
+	}
+	return vinfoStat{vst_dev: uint32(system.Dev), vst_ino: uint64(system.Ino)}
+}
+
+// The descriptor's vnode identity, not its path, says which file it holds: a
+// file renamed or unlinked while open still matches the queried file, while
+// statting the stored path found nothing.
+func TestDarwinProviderMatchesByVNodeIdentityNotPath(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "target")
+	writeDarwinTestFile(t, target)
+	oldPath := filepath.Join(dir, "old-name")
+	lib := &fakeLibproc{
+		identity: processIdentity{7, 11},
+		fds:      []procFDInfo{{proc_fd: 3, proc_fdtype: proxFdTypeVnode}},
+		vnodes: map[int32]vnodeFDInfoWithPath{3: {
+			pfi: procFileInfo{fi_openflags: 1},
+			pvip: vnodeInfoPath{
+				vi:   vnodeInfo{vi_stat: vnodeStatFor(t, target)},
+				Path: pathBuffer(oldPath),
+			},
+		}},
+	}
+	provider := newResourceProvider(lib, func(context.Context) ([]int32, error) { return []int32{7}, nil })
+
+	owners, err := provider.FindFileOwners(context.Background(), target)
+	if err != nil {
+		t.Fatalf("owners error = %v", err)
+	}
+	want := []domain.FileOwner{{PID: 7, Path: oldPath, FD: "3", Access: "read"}}
+	if !reflect.DeepEqual(owners, want) {
+		t.Fatalf("owners = %#v, want %#v", owners, want)
 	}
 }
 

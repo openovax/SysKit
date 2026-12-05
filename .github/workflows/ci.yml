@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, dev]
+    branches: [dev]
   pull_request:
 
 permissions:
@@ -43,6 +43,21 @@ jobs:
       - name: Build desktop app
         run: go build ./cmd/syskit-gui
 
+      # The unit tests run against fakes; this reads the runner's real
+      # machine, so it is the evidence that the platform collectors work
+      # where they ship. Windows and Linux cannot be run on a Mac, which is
+      # where the other checks are made.
+      - name: Collect from the runner's machine
+        shell: bash
+        run: |
+          exe=syskit
+          if [[ "$RUNNER_OS" == "Windows" ]]; then exe=syskit.exe; fi
+          "./$exe" version --json
+          "./$exe" overview --json > overview.json
+          grep -Eq '"processes": *[1-9]' overview.json
+          "./$exe" port list --json > ports.json
+          grep -q '"data"' ports.json
+
   # The controller, the model and the refresh loop share state across
   # goroutines, so the suite is also run once with the race detector.
   race:
@@ -58,6 +73,41 @@ jobs:
 
       - name: Test with the race detector
         run: go test -race -timeout 300s ./...
+
+  # package.sh is the only place a release's asset names are decided, and
+  # a release that lacks one of them stays a draft. Packaging a Linux
+  # build here catches a broken script, a missing rpmbuild or an archive
+  # MyGo stopped writing long before a tag exists.
+  package:
+    name: packaging smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Verify the packaging tools are present
+        run: |
+          for tool in dpkg-deb; do
+            command -v "$tool" >/dev/null || { echo "$tool is missing from the runner" >&2; exit 1; }
+          done
+          if ! command -v rpmbuild >/dev/null; then
+            sudo apt-get update && sudo apt-get install -y rpm
+          fi
+          rpmbuild --version
+
+      - name: Package Linux amd64
+        run: bash scripts/package.sh linux/amd64
+
+      - name: Run the packaged CLI
+        run: |
+          version=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' cmd/syskit-gui/mygo.json)
+          cli=$(ls dist/syskit-cli-*-linux-amd64)
+          echo "checking $cli reports $version"
+          "$cli" version --json | grep -qF "\"version\": \"$version\""
 
   # A vulnerability in a dependency is a vulnerability in a tool whose job
   # is to be trusted about the machine it runs on.

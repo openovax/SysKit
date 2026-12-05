@@ -29,7 +29,20 @@ type sectionView struct {
 //
 // The merged Files page answers with the section behind the question it is
 // asking, so its heading and its count describe the table the person sees.
+//
+// The answer is memoized for the frame: several parts of the page ask for
+// it, and building it filters and sorts every row. View clears the cache,
+// so a frame reads one ordering while every part of it agrees.
 func (a *App) section() sectionView {
+	if a.sectionCached {
+		return a.sectionCache
+	}
+	a.sectionCache = a.computeSection()
+	a.sectionCached = true
+	return a.sectionCache
+}
+
+func (a *App) computeSection() sectionView {
 	switch a.Model.Tab() {
 	case desktop.TabOverview:
 		s := a.Model.Overview()

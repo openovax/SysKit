@@ -29,7 +29,11 @@ func newFileOwnersCommand(container *app.Container, options *globalOptions) *cob
 		Short: "Find processes that own a file",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(command *cobra.Command, args []string) error {
-			path := args[0]
+			// Validate and scan the same value: validating the trimmed path
+			// while scanning the raw one let `owners " /etc/hosts"` pass the
+			// check and then find nothing, because " /etc/hosts" is not the
+			// path any process holds.
+			path := strings.TrimSpace(args[0])
 			if err := validateResourcePath(path); err != nil {
 				return err
 			}

@@ -706,9 +706,12 @@ func TestPortListTableColumnsAndIPv6Endpoint(t *testing.T) {
 func TestPortQueryWithoutAListenerIsNotFound(t *testing.T) {
 	for _, jsonMode := range []bool{false, true} {
 		t.Run(fmt.Sprintf("json=%v", jsonMode), func(t *testing.T) {
-			system := &fakeSystem{ports: []domain.Port{
-				{Protocol: "tcp", LocalAddr: "127.0.0.1", LocalPort: 8080, PID: 10},
-			}}
+			system := &fakeSystem{
+				processes: []domain.Process{{PID: 10, Name: "server"}},
+				ports: []domain.Port{
+					{Protocol: "tcp", LocalAddr: "127.0.0.1", LocalPort: 8080, PID: 10},
+				},
+			}
 			args := []string{"port", "54321"}
 			if jsonMode {
 				args = append(args, "--json")
@@ -730,6 +733,30 @@ func TestPortQueryWithoutAListenerIsNotFound(t *testing.T) {
 				t.Fatalf("ListPorts calls = %d, want 1", system.portCalls)
 			}
 		})
+	}
+}
+
+func TestPortQueryRefusesToSayNoListenerWhenTheScanWasIncomplete(t *testing.T) {
+	// The port table was partially readable: the socket being asked about
+	// may be one of the rows that were lost, so an empty answer is a failed
+	// collection, not "nobody holds it".
+	system := &fakeSystem{
+		processes: []domain.Process{{PID: 10, Name: "server"}},
+		ports:     []domain.Port{{Protocol: "tcp", LocalAddr: "127.0.0.1", LocalPort: 8080, PID: 10}},
+		portsErr:  fmt.Errorf("%w: listening socket table truncated", domain.ErrPartialResult),
+	}
+	stdout, _, err := executeWithSystem(t, system, Options{Version: "test"}, "port", "54321")
+	if err == nil {
+		t.Fatal("an incomplete scan answered a port query with nothing")
+	}
+	if code := ExitCode(err); code != 6 {
+		t.Fatalf("exit code = %d, want 6, not the not-found code", code)
+	}
+	if !strings.Contains(err.Error(), "not conclusive") {
+		t.Fatalf("error = %q, want it to explain the empty answer", err)
+	}
+	if stdout != "" {
+		t.Fatalf("stdout = %q, want no table", stdout)
 	}
 }
 
@@ -990,7 +1017,9 @@ func TestParseResourcePIDRejectsNonPositiveAndOutOfRange(t *testing.T) {
 	}
 }
 
-func TestFileOwnersPreservesPathAndEmptyJSON(t *testing.T) {
+// The path is validated and scanned as the same trimmed value: scanning the
+// padded text found nothing, because no process holds "  /etc/hosts  ".
+func TestFileOwnersTrimsThePathAndWritesEmptyJSON(t *testing.T) {
 	system := &fakeSystem{}
 	path := "  " + testFilePath + "  "
 	stdout, stderr, err := executeWithSystem(t, system, Options{Version: "test"}, "file", "owners", path, "--json")
@@ -1000,8 +1029,8 @@ func TestFileOwnersPreservesPathAndEmptyJSON(t *testing.T) {
 	if stderr != "" {
 		t.Fatalf("stderr = %q", stderr)
 	}
-	if system.gotFilePath != path {
-		t.Fatalf("path = %q, want %q", system.gotFilePath, path)
+	if system.gotFilePath != strings.TrimSpace(path) {
+		t.Fatalf("path = %q, want %q", system.gotFilePath, strings.TrimSpace(path))
 	}
 	if !strings.Contains(stdout, `"data": []`) {
 		t.Fatalf("stdout = %q, want empty data array", stdout)
@@ -1389,8 +1418,10 @@ func TestProcessTableShowsUnknownForWithheldMetrics(t *testing.T) {
 	if err := renderProcessInfo(&info, &process); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Count(info.String(), "unknown"); got != 5 {
-		t.Errorf("info has %d unknown fields, want 5:\n%s", got, info.String())
+	// CPU%, RSS, memory%, threads, CPU time and the start time the platform
+	// withheld: a zero time is reported as unknown, not as year 1.
+	if got := strings.Count(info.String(), "unknown"); got != 6 {
+		t.Errorf("info has %d unknown fields, want 6:\n%s", got, info.String())
 	}
 }
 

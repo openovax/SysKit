@@ -130,6 +130,49 @@ for target in "${targets[@]}"; do
 				cp "$file" "$dist/$name" ;;
 		esac
 	done
+
+	# The release publishes exactly these kinds per platform, and its last
+	# job refuses to publish a release that is missing one. Saying so here,
+	# where the build is still on screen, beats discovering it after the
+	# draft was uploaded with a hole in it.
+	expect() {
+		if [[ ! -f "$dist/$1" ]]; then
+			echo "package.sh: $platform produced no $1${2:+ ($2)}" >&2
+			exit 1
+		fi
+	}
+	case "$goos" in
+		darwin)
+			expect "syskit-$version-$platform.dmg" "MyGo should write a disk image"
+			# The macOS archive is the signed update build, which MyGo writes
+			# only when the update key is present. Requiring it always broke
+			# a local `make package`; a release, which must have the key,
+			# still gets the archive checked here.
+			if [[ -n "${MYGO_UPDATER_PRIVATE_KEY:-}" ]]; then
+				expect "syskit-$version-$platform.tar.gz" "MyGo should write the signed update archive"
+			fi
+			;;
+		windows)
+			if [[ ! -f "$dist/syskit-$version-$platform-setup.exe" ]]; then
+				echo "package.sh: $platform produced no installer: NSIS (makensis) is missing" >&2
+				echo "hint: apt-get install nsis, or install NSIS on Windows, then package again" >&2
+				exit 1
+			fi
+			# As on macOS, the archive is the signed update build and needs
+			# the key; without one only a Linux archive is written.
+			if [[ -n "${MYGO_UPDATER_PRIVATE_KEY:-}" ]]; then
+				expect "syskit-$version-$platform.tar.gz" "MyGo should write the signed update archive"
+			fi
+			;;
+		linux)
+			expect "syskit-$version-$platform.deb" "MyGo should write a Debian package"
+			expect "syskit-$version-$platform.rpm" "MyGo should write an RPM package"
+			expect "syskit-$version-$platform.tar.gz" "MyGo should write an archive"
+			;;
+	esac
+	cli_ext=""
+	[[ "$goos" == "windows" ]] && cli_ext=".exe"
+	expect "syskit-cli-$version-$platform$cli_ext" "the CLI should travel with the app"
 	echo "  $platform: assets under $(basename "$dist")/"
 done
 

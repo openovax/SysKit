@@ -160,6 +160,24 @@ func TestHostsPageAddsAndDeletesRows(t *testing.T) {
 	}
 }
 
+// Deleting one row must keep the edits held in the others. The delete used
+// to rebuild every draft from its edited value, which made the survivors
+// read as untouched, so a save wrote their original lines back.
+func TestHostsDeleteKeepsTheOtherRowsEdits(t *testing.T) {
+	h, recorder := loadHostsPage(t, []byte("127.0.0.1 localhost\n10.0.0.5 db.dev\n10.0.0.6 api.dev\n"))
+	h.app.hostsDrafts[0].names = "localhost api.local"
+	h.app.deleteHostsRow(1)
+	h.app.saveHosts()
+	applied, _ := recorder.wait(t)
+	text := string(applied)
+	if !strings.Contains(text, "localhost api.local") {
+		t.Fatalf("applied = %q, want the edit on the surviving row", text)
+	}
+	if strings.Contains(text, "db.dev") {
+		t.Fatalf("applied = %q, want the deleted row gone", text)
+	}
+}
+
 // A finding is said in the reader's language: the core only carries values.
 func TestHostsFindingTextIsLocalized(t *testing.T) {
 	h := newHarness(t, nil)

@@ -210,6 +210,9 @@ func (p *ResourceProvider) FindFileOwners(ctx context.Context, path string) ([]d
 		}
 		owners = append(owners, files...)
 		if scanErr != nil {
+			if errors.Is(scanErr, common.ErrProcessEndedDuringScan) {
+				continue
+			}
 			scanErrors = append(scanErrors, fmt.Errorf("scan process %d: %w", pid, scanErr))
 		} else {
 			completedPIDs++
@@ -287,6 +290,12 @@ func (p *ResourceProvider) scanProcess(ctx context.Context, pid int32, query *co
 		return nil, nil, ctxErr
 	}
 	if err != nil {
+		// ESRCH here is the PID ending between the listing and this read.
+		// A whole-machine scan skips it; scanning that PID alone still
+		// reports "no such process", because the sentinel wraps it.
+		if errors.Is(err, syscall.ESRCH) {
+			return nil, nil, fmt.Errorf("%w: PID %d: %w", common.ErrProcessEndedDuringScan, pid, err)
+		}
 		return nil, nil, mapProcError(pid, "read start identity", err)
 	}
 
@@ -338,25 +347,36 @@ func (p *ResourceProvider) scanProcess(ctx context.Context, pid int32, query *co
 		}
 		if query != nil {
 			if query.Info != nil {
-				candidateInfo, statErr := os.Stat(path)
-				if ctxErr := ctx.Err(); ctxErr != nil {
-					return nil, nil, ctxErr
-				}
-				if statErr != nil {
-					// A candidate the scan cannot stat is one it cannot
-					// compare. When that candidate is the queried path, the
-					// file vanished under the scan and the failure is the
-					// answer's business; when it is another user's file, it
-					// is unreadable here and unrelated, and counting each of
-					// those marked every answer partial with a warning per
-					// path.
-					if absolute, absErr := filepath.Abs(path); absErr == nil && filepath.Clean(absolute) == query.Path {
-						scanErrors = append(scanErrors, fmt.Errorf("match FD %d target %q: %w", fd.proc_fd, path, common.ClassifyPermission(statErr)))
+				// Compare the file's identity as the descriptor holds it.
+				// Statting the path instead made a renamed or deleted file
+				// stop matching while a process still held it, and made the
+				// answer depend on whether this user could stat a path
+				// another user opened.
+				if vnode := info.pvip.vi.vi_stat; vnode.vst_dev != 0 || vnode.vst_ino != 0 {
+					if !sameVNodeIdentity(query.Info, vnode) {
+						continue
 					}
-					continue
-				}
-				if !os.SameFile(query.Info, candidateInfo) {
-					continue
+				} else {
+					candidateInfo, statErr := os.Stat(path)
+					if ctxErr := ctx.Err(); ctxErr != nil {
+						return nil, nil, ctxErr
+					}
+					if statErr != nil {
+						// A candidate the scan cannot stat is one it cannot
+						// compare. When that candidate is the queried path, the
+						// file vanished under the scan and the failure is the
+						// answer's business; when it is another user's file, it
+						// is unreadable here and unrelated, and counting each of
+						// those marked every answer partial with a warning per
+						// path.
+						if absolute, absErr := filepath.Abs(path); absErr == nil && filepath.Clean(absolute) == query.Path {
+							scanErrors = append(scanErrors, fmt.Errorf("match FD %d target %q: %w", fd.proc_fd, path, common.ClassifyPermission(statErr)))
+						}
+						continue
+					}
+					if !os.SameFile(query.Info, candidateInfo) {
+						continue
+					}
 				}
 			} else {
 				absolutePath, absErr := filepath.Abs(path)
@@ -437,6 +457,16 @@ func darwinAccess(flags uint32) string {
 	default:
 		return ""
 	}
+}
+
+// sameVNodeIdentity compares a queried file's device and inode with the
+// vnode a descriptor holds: the same file even if its path changed.
+func sameVNodeIdentity(info os.FileInfo, vnode vinfoStat) bool {
+	system, ok := info.Sys().(*syscall.Stat_t)
+	if !ok {
+		return false
+	}
+	return uint32(system.Dev) == vnode.vst_dev && uint64(system.Ino) == vnode.vst_ino
 }
 
 func darwinHandleType(fdType uint32) string {

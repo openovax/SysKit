@@ -9,6 +9,18 @@ import (
 	"github.com/openovax/syskit/internal/domain"
 )
 
+func TestBuildVersionPrefersTheLinkedStampAndFallsBackToDev(t *testing.T) {
+	if got := buildVersion("1.2.3"); got != "1.2.3" {
+		t.Fatalf("buildVersion(%q) = %q, want the linked stamp", "1.2.3", got)
+	}
+	// A test binary carries no module version: ReadBuildInfo reports
+	// "(devel)" or nothing, and both must degrade to "dev" rather than leak
+	// a placeholder to `syskit version`.
+	if got := buildVersion(""); got != "dev" {
+		t.Fatalf("buildVersion(\"\") = %q, want dev when nothing is stamped", got)
+	}
+}
+
 func TestExitCodeUsesCLIClassification(t *testing.T) {
 	tests := []struct {
 		name string

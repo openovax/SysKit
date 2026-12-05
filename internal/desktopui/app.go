@@ -119,7 +119,9 @@ type App struct {
 	// for the same reason as portsGeneration.
 	processesGeneration uint64
 	// viewAsTree draws the process page as a parent/child tree; the list
-	// shows the same rows flat, for sorting and for finding one.
+	// shows the same rows flat, for sorting and for finding one. The list
+	// is the default: on Unix one process parents the whole machine, and a
+	// tree folded to its roots hides every other row.
 	viewAsTree bool
 	// processTreeCache holds the process tree between frames, so that a
 	// pointer moving across the window does not rebuild it.
@@ -277,6 +279,13 @@ type App struct {
 	// moving across the window does not rebuild it.
 	portTreeCache portTreeCache
 
+	// sectionCache is the frame's answer to "which section does this page
+	// show": the heading, the status pill, the count and the empty states
+	// all ask, and the rows behind it are filtered and sorted per call.
+	// View clears it, so one frame sorts the rows once.
+	sectionCache  sectionView
+	sectionCached bool
+
 	// notices are the messages the next frame shows, from actions that ran
 	// after the frame that started them. lastMessage is the newest of them,
 	// kept so a test or a later report can name it after the frame took it.
@@ -307,7 +316,7 @@ func New(model *desktop.Model, controller *desktop.Controller, store config.Stor
 		Store:       store,
 		theme:       config.ThemeSystem,
 		detailsOpen: true,
-		viewAsTree:  true,
+		viewAsTree:  false,
 		Clipboard:   func(value string) { mygo.Clipboard.WriteText(value) },
 		// A headless frame is neither hidden nor inactive, as a test wants,
 		// and so is the time before the window exists.
@@ -343,6 +352,13 @@ func (a *App) setLanguage(language i18n.Language) {
 // Language is the language the interface is shown in.
 func (a *App) Language() i18n.Language { return a.language }
 
+// MenuLabels are the words the native menu bar shows, in the interface
+// language. The menu lives in the app's main, outside the view, and was
+// hardcoded in English there while the window around it was translated.
+func (a *App) MenuLabels() (refresh, view string) {
+	return a.strings.Chrome.Refresh, a.strings.Chrome.View
+}
+
 // Theme is the appearance setting.
 func (a *App) Theme() string { return a.theme }
 
@@ -366,6 +382,11 @@ func (a *App) ApplySettings(settings config.Config) {
 	a.Model.SetRefreshInterval(settings.RefreshInterval.Duration())
 	if tab, ok := desktop.TabFromID(settings.Tab); ok {
 		a.Model.SetTab(tab)
+	} else if strings.TrimSpace(settings.Tab) != "" {
+		// The saved page is one this build does not have, as after a rename
+		// or a hand edit. Saying so beats opening the overview and leaving
+		// the person to wonder why the setting had no effect.
+		a.notifyError(fmt.Sprintf(a.strings.Settings.UnknownTab, settings.Tab))
 	}
 	a.theme = settings.Theme
 	if a.theme == "" {
@@ -533,6 +554,11 @@ func (a *App) windowWatched() bool {
 		}
 		return w.IsVisible() && w.IsFocused()
 	}
+	// The last frame's answer is written under the view lock, and this runs
+	// from the refresh goroutine: read both flags under the same lock the
+	// frame wrote them with.
+	a.viewMu.Lock()
+	defer a.viewMu.Unlock()
 	return a.windowShown && a.windowActive
 }
 
@@ -630,6 +656,32 @@ func (a *App) collecting() bool {
 		return section.State == loading || section.Refreshing
 	default:
 		return false
+	}
+}
+
+// cancelPageCollections stops whatever the page that was just left had in
+// flight. The Files page owns two questions's collections, and the process
+// page's detail read belongs to it as much as its table does; cancelling a
+// kind that is not running is a no-op.
+func (a *App) cancelPageCollections(tab desktop.Tab) {
+	if a.Controller == nil {
+		return
+	}
+	var kinds []desktop.Kind
+	switch tab {
+	case desktop.TabOverview:
+		kinds = []desktop.Kind{desktop.KindOverview}
+	case desktop.TabProcesses:
+		kinds = []desktop.Kind{desktop.KindProcesses, desktop.KindProcessDetail}
+	case desktop.TabPorts:
+		kinds = []desktop.Kind{desktop.KindPorts}
+	case desktop.TabNetwork:
+		kinds = []desktop.Kind{desktop.KindConnections}
+	case desktop.TabFiles:
+		kinds = []desktop.Kind{desktop.KindFiles, desktop.KindHandles}
+	}
+	for _, kind := range kinds {
+		a.Controller.Cancel(kind)
 	}
 }
 
@@ -768,6 +820,7 @@ func (a *App) View(c *ui.Context) {
 	defer a.viewMu.Unlock()
 
 	a.syncFromModel()
+	a.sectionCached = false
 
 	theme := c.Theme()
 	p := newPalette(theme)
@@ -883,7 +936,12 @@ func (a *App) syncToModel() {
 	}
 	if a.tabID != a.Model.Tab().ID() {
 		if tab, ok := desktop.TabFromID(a.tabID); ok {
+			previous := a.Model.Tab()
 			a.Model.SetTab(tab)
+			// A scan for a page nobody is looking at any more is load without
+			// an answer: the page would never draw it. Withdraw it here, on
+			// the same click, rather than letting it run to completion.
+			a.cancelPageCollections(previous)
 			a.Model.SetSearch("")
 			a.searchText = ""
 			// A page that already holds rows shows them at once: collecting

@@ -8,7 +8,7 @@ body:
       value: |
         Thanks for the report. For a security issue, do **not** use this
         form: report it privately as described in
-        [SECURITY.md](https://github.com/openovax/syskit/blob/main/SECURITY.md).
+        [SECURITY.md](https://github.com/openovax/syskit/blob/dev/SECURITY.md).
   - type: checkboxes
     id: searched
     attributes:

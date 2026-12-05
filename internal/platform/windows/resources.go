@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -23,6 +24,8 @@ import (
 const (
 	initialHandleBufferSize = 1 << 20
 	maxHandleBufferSize     = 256 << 20
+
+	maxFileScanWorkers = 8
 
 	objectTypeInformationClass uint32 = 2
 	maxObjectTypeInfoSize             = 64 << 10
@@ -100,8 +103,20 @@ var _ nativeAPI = (*nativeWindowsAPI)(nil)
 // would touch something else.
 var ErrHandleChanged = fmt.Errorf("%w: the handle no longer names that file", domain.ErrStaleFileHandle)
 
+// fileTypeProbe is an open file handle whose object type index is read from
+// the handle table, which is how a scan learns which index names file
+// objects. The table numbers types per boot, so the answer cannot be
+// hard-coded; the probe is a real file this process holds while the snapshot
+// is taken.
+type fileTypeProbe struct {
+	pid     uint32
+	handle  uintptr
+	cleanup func()
+}
+
 type ResourceProvider struct {
-	native nativeAPI
+	native    nativeAPI
+	probeFile func() (fileTypeProbe, error)
 }
 
 func NewResourceProvider() *ResourceProvider {
@@ -109,7 +124,25 @@ func NewResourceProvider() *ResourceProvider {
 }
 
 func newResourceProvider(native nativeAPI) *ResourceProvider {
-	return &ResourceProvider{native: native}
+	return &ResourceProvider{native: native, probeFile: openFileTypeProbe}
+}
+
+// openFileTypeProbe opens a temporary file and reports its handle, staying
+// open until cleanup runs. It only names the File type; the file itself is
+// removed with the probe, so a scan leaves nothing behind.
+func openFileTypeProbe() (fileTypeProbe, error) {
+	file, err := os.CreateTemp("", "syskit-object-type-*")
+	if err != nil {
+		return fileTypeProbe{}, err
+	}
+	return fileTypeProbe{
+		pid:    windows.GetCurrentProcessId(),
+		handle: uintptr(file.Fd()),
+		cleanup: func() {
+			_ = file.Close()
+			_ = os.Remove(file.Name())
+		},
+	}, nil
 }
 
 func newNativeAPI() nativeAPI {
@@ -186,32 +219,49 @@ func (p *ResourceProvider) FindFileOwners(ctx context.Context, path string) ([]d
 	if err != nil {
 		return nil, err
 	}
+	// The probe is opened before the snapshot so that its entry is in it: the
+	// object type index a file handle reports is the index every file handle
+	// in this boot carries, and filtering by it skips the audit of handles
+	// that cannot name the file at all. A probe that could not be opened or
+	// found leaves the scan unfiltered, which is the slower, always-correct
+	// answer.
+	probe, probeErr := p.probeFile()
 	entries, err := p.queryHandles(ctx)
+	if probeErr == nil && probe.cleanup != nil {
+		probe.cleanup()
+	}
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return nil, ctxErr
 	}
 	if err != nil {
 		return nil, err
 	}
+	if probeErr == nil {
+		if index, ok := objectTypeIndexOf(entries, probe.pid, probe.handle); ok {
+			entries = filterEntriesByObjectType(entries, index)
+		}
+	}
 
 	groups := groupHandleEntries(entries)
 	owners := make([]domain.FileOwner, 0)
 	readablePIDs := 0
 	var scanErrors []error
-	for _, group := range groups {
+	// Each group is an independent process with its own handle table and its
+	// own open handle, so the groups scan concurrently. Results are collected
+	// by index to keep the sorted PID order deterministic.
+	for index, result := range p.scanFileGroups(ctx, groups, &query) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		files, _, readable, scanErr := p.scanProcess(ctx, group.pid, group.entries, &query, true, false)
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			return nil, ctxErr
-		}
-		if readable {
+		if result.readable {
 			readablePIDs++
 		}
-		owners = append(owners, files...)
-		if scanErr != nil {
-			scanErrors = append(scanErrors, fmt.Errorf("scan process %d: %w", group.pid, scanErr))
+		owners = append(owners, result.files...)
+		if result.err != nil {
+			if errors.Is(result.err, common.ErrProcessEndedDuringScan) {
+				continue
+			}
+			scanErrors = append(scanErrors, fmt.Errorf("scan process %d: %w", groups[index].pid, result.err))
 		}
 	}
 	if err := ctx.Err(); err != nil {
@@ -717,6 +767,30 @@ func identityFromFileInformation(info windows.ByHandleFileInformation) fileIdent
 	}
 }
 
+// objectTypeIndexOf reads the object type index the handle table assigned to
+// one process's handle, which is how a probe names the File type.
+func objectTypeIndexOf(entries []systemExtendedHandleEntry, pid uint32, handle uintptr) (uint16, bool) {
+	for _, entry := range entries {
+		if uint32(entry.UniqueProcessId) == pid && entry.HandleValue == handle && entry.ObjectTypeIndex != 0 {
+			return entry.ObjectTypeIndex, true
+		}
+	}
+	return 0, false
+}
+
+// filterEntriesByObjectType keeps the handles that can name a file. An entry
+// the table left unclassified (index zero) is kept: it costs a duplicate and
+// a type query, which is the right price for never missing a holder.
+func filterEntriesByObjectType(entries []systemExtendedHandleEntry, fileTypeIndex uint16) []systemExtendedHandleEntry {
+	result := make([]systemExtendedHandleEntry, 0, len(entries))
+	for _, entry := range entries {
+		if entry.ObjectTypeIndex == 0 || entry.ObjectTypeIndex == fileTypeIndex {
+			result = append(result, entry)
+		}
+	}
+	return result
+}
+
 func filterHandleEntries(entries []systemExtendedHandleEntry, pid int32) []systemExtendedHandleEntry {
 	result := make([]systemExtendedHandleEntry, 0, len(entries))
 	for _, entry := range entries {
@@ -752,12 +826,59 @@ func groupHandleEntries(entries []systemExtendedHandleEntry) []handleGroup {
 // itself could be read, separately from whether every handle could: a handle
 // this account may not duplicate is expected and says nothing about the
 // process, while a process that cannot be opened was not read at all.
+// fileGroupResult is one process's contribution to a whole-machine scan.
+type fileGroupResult struct {
+	files    []domain.FileOwner
+	readable bool
+	err      error
+}
+
+// scanFileGroups scans the per-process groups over a bounded number of
+// workers, writing each result back at its own index.
+func (p *ResourceProvider) scanFileGroups(ctx context.Context, groups []handleGroup, query *windowsFileQuery) []fileGroupResult {
+	results := make([]fileGroupResult, len(groups))
+	if len(groups) == 0 {
+		return results
+	}
+	workers := maxFileScanWorkers
+	if workers > len(groups) {
+		workers = len(groups)
+	}
+	jobs := make(chan int)
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for worker := 0; worker < workers; worker++ {
+		go func() {
+			defer wg.Done()
+			for index := range jobs {
+				files, _, readable, err := p.scanProcess(ctx, groups[index].pid, groups[index].entries, query, true, false)
+				results[index] = fileGroupResult{files: files, readable: readable, err: err}
+			}
+		}()
+	}
+	for index := range groups {
+		if ctx.Err() != nil {
+			break
+		}
+		jobs <- index
+	}
+	close(jobs)
+	wg.Wait()
+	return results
+}
+
 func (p *ResourceProvider) scanProcess(ctx context.Context, pid int32, entries []systemExtendedHandleEntry, query *windowsFileQuery, wantFiles, wantHandles bool) ([]domain.FileOwner, []domain.Handle, bool, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, nil, false, err
 	}
 	process, err := p.openProcessHandle(ctx, pid)
 	if err != nil {
+		// The PID ended between the handle snapshot and this open. A
+		// whole-machine scan skips it; scanning that PID alone still answers
+		// "no such process", because the sentinel wraps it.
+		if errors.Is(err, domain.ErrProcessNotFound) {
+			return nil, nil, false, fmt.Errorf("%w: PID %d: %w", common.ErrProcessEndedDuringScan, pid, err)
+		}
 		return nil, nil, false, err
 	}
 	start, err := p.processCreationTime(ctx, process)

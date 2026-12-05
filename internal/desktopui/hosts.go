@@ -205,7 +205,11 @@ func (a *App) deleteHostsRow(index int) {
 		return
 	}
 	a.hostsFile.Lines = lines
-	a.rebuildHostsDrafts()
+	// Remove only the deleted row's draft. Rebuilding every draft here reset
+	// the remaining rows' originals to the values they were being edited to,
+	// so they stopped counting as dirty; Render then wrote their untouched
+	// Raw lines and a save silently dropped every other edit on the page.
+	a.hostsDrafts = append(a.hostsDrafts[:index], a.hostsDrafts[index+1:]...)
 	a.hostsTouched = true
 }
 

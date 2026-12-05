@@ -113,6 +113,32 @@ func TestSSHGenerateRefusesANameAlreadyTaken(t *testing.T) {
 	}
 }
 
+// A .pub without its private key still takes the name: writing the private
+// half first and then failing on the public one must not leave a key pair
+// half written, and must not replace the .pub that was there.
+func TestSSHGenerateRefusesWhenOnlyThePublicHalfExists(t *testing.T) {
+	service, provider := newSSHTestService(t)
+	dir := filepath.Join(provider.dir, SSHManagedDir)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	base := filepath.Join(dir, "half_ed25519")
+	pubPath := base + ".pub"
+	if err := os.WriteFile(pubPath, []byte("ssh-ed25519 AAAA copied\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.Generate(context.Background(), domain.SSHKeySpec{Name: "half"}); !errors.Is(err, domain.ErrSSHKeyExists) {
+		t.Fatalf("err = %v, want the half-taken name refused", err)
+	}
+	if _, err := os.Stat(base); !os.IsNotExist(err) {
+		t.Fatalf("a private key was left behind: %v", err)
+	}
+	data, err := os.ReadFile(pubPath)
+	if err != nil || string(data) != "ssh-ed25519 AAAA copied\n" {
+		t.Fatalf("the existing .pub was replaced: %q, %v", data, err)
+	}
+}
+
 func TestSSHGenerateRefusesAnUnsafeName(t *testing.T) {
 	service, _ := newSSHTestService(t)
 	for _, name := range []string{"", "../escape", "Upper", "a/b", "a b"} {

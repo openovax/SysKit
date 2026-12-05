@@ -210,6 +210,10 @@ func TestOverviewRanksNetworkAppsByTheBytesTheirProcessesMoved(t *testing.T) {
 	if len(top) != 2 {
 		t.Fatalf("%d ranked applications, want node and Chrome: %+v", len(top), top)
 	}
+	if !result.Data.NetworkPerApp || result.Data.NetworkPerAppFailed {
+		t.Errorf("network per app = %v (failed %v), want a successful per-application read",
+			result.Data.NetworkPerApp, result.Data.NetworkPerAppFailed)
+	}
 	if top[0].Name != "node" || top[0].RecvBytes != 10<<20 || top[0].SendBytes != 1<<20 {
 		t.Errorf("first = %+v, want node", top[0])
 	}
@@ -240,6 +244,14 @@ func TestOverviewWarnsWhenPerProcessNetworkCountersFail(t *testing.T) {
 	}
 	if len(result.Data.TopNetworkApps) != 0 {
 		t.Errorf("network apps = %+v, want none without counters", result.Data.TopNetworkApps)
+	}
+	// The platform supports the counters; this read is what failed. The page
+	// says so instead of claiming the platform cannot measure per app.
+	if result.Data.NetworkPerApp {
+		t.Error("NetworkPerApp = true after a failed read")
+	}
+	if !result.Data.NetworkPerAppFailed {
+		t.Error("NetworkPerAppFailed = false, want the failed measurement recorded")
 	}
 	if len(result.Data.TopDiskApps) != 1 {
 		t.Errorf("disk apps = %+v, want the section that succeeded", result.Data.TopDiskApps)

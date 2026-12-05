@@ -59,17 +59,21 @@ func newPortListCommand(container *app.Container, options *globalOptions) *cobra
 				return fmt.Errorf("invalid protocol %q: must be all, tcp, or udp", protocol)
 			}
 
-			port, err := command.Flags().GetUint32("port")
+			// Read the port as text and parse it here, so the flag and the
+			// positional argument share decimal parsing. As a uint flag,
+			// cobra parsed it with base 0: --port 010 meant 8 while `port 010`
+			// meant 10, and 0x1f90 meant 8080 only through the flag.
+			portText, err := command.Flags().GetString("port")
 			if err != nil {
 				return err
 			}
-			if port > 65535 {
-				return fmt.Errorf("invalid port %d: must be between 0 and 65535", port)
-			}
 			filter := service.PortFilter{Protocol: protocol}
 			if command.Flags().Changed("port") {
-				value := port
-				filter.Port = &value
+				port, err := parsePortNumber(portText)
+				if err != nil {
+					return err
+				}
+				filter.Port = &port
 			}
 			query, err := command.Flags().GetString("search")
 			if err != nil {
@@ -79,7 +83,7 @@ func newPortListCommand(container *app.Container, options *globalOptions) *cobra
 		},
 	}
 	command.Flags().String("protocol", "all", "protocol filter: all, tcp, or udp")
-	command.Flags().Uint32("port", 0, "local port filter")
+	command.Flags().String("port", "", "local port filter")
 	command.Flags().String("search", "", "keep entries whose address, state, process or PID contains this text")
 	return command
 }
@@ -99,6 +103,13 @@ func listPorts(command *cobra.Command, container *app.Container, options *global
 	// headers alone read as a broken table, and a zero exit would tell a
 	// script the port was found.
 	if required && len(result.Data) == 0 && filter.Port != nil {
+		// An incomplete scan that returns nothing has not answered the
+		// question: some sockets could not be read, so the empty table may
+		// hide the very listener being asked about. That is a failed
+		// collection (exit 6), not a "nobody holds it" answer (exit 5).
+		if !result.Complete {
+			return newCollectionError(fmt.Errorf("port %d: listening sockets could not all be read, so the empty answer is not conclusive", *filter.Port))
+		}
 		return fmt.Errorf("%w %d", errNoListener, *filter.Port)
 	}
 	return writeList(command, result, renderPortList, export.Spec[domain.Port]{Columns: portColumns})

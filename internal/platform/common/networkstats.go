@@ -2,6 +2,7 @@ package common
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"time"
 
@@ -54,7 +55,13 @@ func (p *NetworkStatsProvider) NetworkStats(ctx context.Context) (domain.Network
 	if err := ctx.Err(); err != nil {
 		return domain.NetworkStats{}, err
 	}
-	counters, err := p.source.IOCountersWithContext(ctx, false)
+	// Read per-interface counters so the machine's total can leave out the
+	// interfaces that carry traffic a person did not send over the network:
+	// loopback copies every local socket, and tunnels, bridges and virtual
+	// adapters re-count bytes that also cross a physical interface. Summed
+	// as one "all" row, loopback alone was nearly half the traffic on a
+	// development machine.
+	counters, err := p.source.IOCountersWithContext(ctx, true)
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return domain.NetworkStats{}, ctxErr
 	}
@@ -62,11 +69,11 @@ func (p *NetworkStatsProvider) NetworkStats(ctx context.Context) (domain.Network
 		return domain.NetworkStats{}, err
 	}
 
-	// The counters are cumulative and may be reported per interface; both
-	// the totals and the rate a person reads are for the machine as a
-	// whole.
 	var recv, send uint64
 	for _, counter := range counters {
+		if !countedInterface(counter.Name) {
+			continue
+		}
 		recv += counter.BytesRecv
 		send += counter.BytesSent
 	}
@@ -94,4 +101,55 @@ func (p *NetworkStatsProvider) NetworkStats(ctx context.Context) (domain.Network
 	}
 	p.previous = &networkSample{recv: recv, send: send, at: now}
 	return stats, nil
+}
+
+// virtualInterfacePrefixes are names of interfaces that loop traffic back or
+// alias another interface, on the three platforms. A prefix rather than a
+// suffix: encodings add numbers (utun3, awdl0, veth8a1f).
+var virtualInterfacePrefixes = []string{
+	"lo0",       // darwin loopback (linux's is exactly "lo")
+	"utun",      // darwin point-to-point tunnels
+	"ipsec",     // darwin VPN
+	"awdl",      // darwin peer-to-peer Wi-Fi
+	"llw",       // darwin low-latency Wi-Fi
+	"anpi",      // darwin cellular co-processor
+	"gif",       // darwin/bsd tunnel
+	"stf",       // 6to4 tunnel
+	"bridge",    // virtual bridge
+	"ap1",       // darwin hotspot interface
+	"veth",      // linux container pairs
+	"docker",    // linux docker bridge
+	"br-",       // linux bridge networks
+	"virbr",     // libvirt bridge
+	"tun",       // userspace tunnels
+	"tap",       // userspace ethernet
+	"wg",        // wireguard
+	"tailscale", // tailscale
+	"cni",       // kubernetes
+	"flannel",   // kubernetes
+	"podman",    // podman
+	"vboxnet",   // virtualbox
+	"vmnet",     // vmware
+	"vethernet", // hyper-v switch
+	"isatap",    // windows transition tunnel
+	"teredo",    // windows transition tunnel
+	"npcap",     // windows packet capture loopback
+}
+
+// countedInterface reports whether an interface's counters describe traffic
+// that crossed the machine's network rather than a copy inside it.
+func countedInterface(name string) bool {
+	lower := strings.ToLower(strings.TrimSpace(name))
+	if lower == "" {
+		return false
+	}
+	if lower == "lo" || strings.Contains(lower, "loopback") {
+		return false
+	}
+	for _, prefix := range virtualInterfacePrefixes {
+		if strings.HasPrefix(lower, prefix) {
+			return false
+		}
+	}
+	return true
 }

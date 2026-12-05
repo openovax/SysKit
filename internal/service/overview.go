@@ -92,6 +92,7 @@ func (s *OverviewService) Overview(ctx context.Context) (domain.Result[domain.Ov
 	// Per-process counters are optional: a platform that reports none does
 	// not implement the provider, and the overview then ranks no
 	// application by traffic and shows the machine-wide figure alone.
+	_, perApp := s.network.(ports.ProcessNetworkUsageProvider)
 	if provider, ok := s.network.(ports.ProcessNetworkUsageProvider); ok {
 		wg.Add(1)
 		go func() {
@@ -138,15 +139,17 @@ func (s *OverviewService) Overview(ctx context.Context) (domain.Result[domain.Ov
 	}
 
 	overview := domain.Overview{
-		Platform:           runtime.GOOS,
-		Arch:               runtime.GOARCH,
-		Processes:          len(processes),
-		TopMemoryProcesses: rankProcesses(processes, overviewTopProcesses, measureMemory),
-		TopCPUProcesses:    rankProcesses(processes, overviewTopProcesses, measureCPU),
-		TopDiskApps:        topDiskApps(processes, overviewTopProcesses),
-		TopNetworkApps:     topNetworkApps(processes, processUsage, overviewTopProcesses),
-		Network:            netStats,
-		CollectedAt:        s.now().UTC(),
+		Platform:            runtime.GOOS,
+		Arch:                runtime.GOARCH,
+		Processes:           len(processes),
+		TopMemoryProcesses:  rankProcesses(processes, overviewTopProcesses, measureMemory),
+		TopCPUProcesses:     rankProcesses(processes, overviewTopProcesses, measureCPU),
+		TopDiskApps:         topDiskApps(processes, overviewTopProcesses),
+		TopNetworkApps:      topNetworkApps(processes, processUsage, overviewTopProcesses),
+		Network:             netStats,
+		NetworkPerApp:       perApp && usageErr == nil,
+		NetworkPerAppFailed: perApp && usageErr != nil,
+		CollectedAt:         s.now().UTC(),
 	}
 	// CPU and memory rank the applications that use them, which is what
 	// the page shows and what the process lists above cannot answer without

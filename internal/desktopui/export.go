@@ -31,7 +31,7 @@ func (a *App) exportCurrentNow() {
 				a.viewMu.Lock()
 				defer a.viewMu.Unlock()
 				if err != nil {
-					a.report("Export failed", err)
+					a.report(a.strings.Chrome.ExportFailed, err)
 					return
 				}
 				rows := a.Model.ProcessRowsFrom(result.Data)
@@ -91,14 +91,18 @@ func (a *App) exportCurrentNow() {
 // responsive while the person chooses a file.
 func exportCSV[T any](a *App, fileName string, spec export.Spec[T], rows []T) {
 	window := a.Window
+	// The dialog runs on its own goroutine while the person chooses a file,
+	// and a language switch is a write to the same strings: read them here,
+	// on the thread that draws, and carry them in.
+	strings := a.strings.Chrome
 	go func() {
 		path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
 			Parent:      window,
-			Title:       "Export as CSV",
+			Title:       strings.ExportCSVDialog,
 			DefaultPath: fileName,
 		})
 		if err != nil {
-			a.report("Export failed", err)
+			a.report(strings.ExportFailed, err)
 			return
 		}
 		if path == "" {
@@ -106,17 +110,17 @@ func exportCSV[T any](a *App, fileName string, spec export.Spec[T], rows []T) {
 		}
 		file, err := os.Create(path)
 		if err != nil {
-			a.report("Export failed", err)
+			a.report(strings.ExportFailed, err)
 			return
 		}
 		writeErr := export.WriteCSV(file, spec, rows)
 		closeErr := file.Close()
 		if writeErr != nil {
-			a.report("Export failed", writeErr)
+			a.report(strings.ExportFailed, writeErr)
 			return
 		}
 		if closeErr != nil {
-			a.report("Export failed", closeErr)
+			a.report(strings.ExportFailed, closeErr)
 		}
 	}()
 }
@@ -132,7 +136,7 @@ func (a *App) saveSettings(base config.Config) {
 		return
 	}
 	if err := a.Store.Save(a.Settings(base)); err != nil {
-		a.report("Settings not saved", err)
+		a.report(a.strings.Chrome.SettingsNotSaved, err)
 	}
 }
 

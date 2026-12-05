@@ -227,6 +227,15 @@ func (m *Model) applyProcesses(result domain.Result[[]domain.Process], generatio
 		}
 		m.applied[KindProcesses] = generation
 	}
+	// The ports collection carries a summary: identity, name and counters,
+	// but no owner, parent, state or command line. Replacing a table with it
+	// blanked those columns until the next full read; the newer counters are
+	// applied onto the richer rows instead, and a process that appeared
+	// since that read keeps what the summary could tell.
+	if summary && !m.processesSummary && len(m.processes.Rows) > 0 {
+		result.Data = mergeProcessSummaries(result.Data, m.processes.Rows)
+		summary = false
+	}
 	m.processes.Apply(result)
 	m.processesSummary = summary
 	m.processConnections = connections
@@ -237,6 +246,31 @@ func (m *Model) applyProcesses(result domain.Result[[]domain.Process], generatio
 	m.processDetails = nil
 	m.processDetailAsked = ""
 	m.pruneProcessSelection()
+}
+
+// mergeProcessSummaries keeps the fields the summary scan does not read.
+// The summary is authoritative for which processes exist and for their
+// counters; the row it updates keeps the owner, parent, state and command
+// line it was read with. A name that differs means the PID now belongs to
+// another program, and none of that describes it.
+func mergeProcessSummaries(incoming, current []domain.Process) []domain.Process {
+	byPID := make(map[int32]domain.Process, len(current))
+	for _, row := range current {
+		byPID[row.PID] = row
+	}
+	merged := make([]domain.Process, len(incoming))
+	for i, row := range incoming {
+		if old, ok := byPID[row.PID]; ok && old.Name == row.Name {
+			row.PPID = old.PPID
+			row.Cmdline = old.Cmdline
+			row.Username = old.Username
+			row.Threads = old.Threads
+			row.Status = old.Status
+			row.StartTime = old.StartTime
+		}
+		merged[i] = row
+	}
+	return merged
 }
 
 // applyProcessDetail keeps a full read for the row it belongs to. A process

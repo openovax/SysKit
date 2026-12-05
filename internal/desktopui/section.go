@@ -53,8 +53,16 @@ func (a *App) computeSection() sectionView {
 		}
 	case desktop.TabProcesses:
 		s := a.Model.Processes()
-		return sectionView{
-			Rows: len(a.Model.ProcessRows()), State: s.State, Err: s.Err,
+		count := 0
+		if a.viewAsTree {
+			// The heading counts the processes the tree holds: the lifted
+			// launchd or init is not one of its rows. The tree cache answers
+			// without walking the rows again.
+			count = len(a.processTree().ByKey)
+		} else {
+			count = len(a.Model.ProcessRows())
+		}
+		return sectionView{Rows: count, State: s.State, Err: s.Err,
 			CollectedAt: s.CollectedAt, Complete: s.Complete,
 			Warnings: s.Warnings, Loaded: s.Loaded,
 		}

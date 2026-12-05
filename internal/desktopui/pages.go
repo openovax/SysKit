@@ -495,9 +495,29 @@ func (a *App) openSearchedProcessFolders(open []string) {
 	}
 }
 
-// processesTreePage draws the processes as a parent/child tree, folded to
-// its roots until a person opens a folder. The rows are the same ones the
-// list shows, ordered the same way, so switching views keeps the order.
+// processTree returns the processes page's tree, built once per change of its
+// inputs: the heading counts it, then the page draws it.
+func (a *App) processTree() desktop.ProcessTree {
+	rows := a.Model.Processes().Rows
+	search := a.Model.Search()
+	order := a.Model.ProcessSort()
+	if a.processTreeCache.stale(rows, search, order) {
+		tree := a.Model.ProcessTree()
+		if !a.processTreeCache.sameRoots(tree) {
+			a.processesGeneration++
+			a.processesTree.Generation = a.processesGeneration
+		}
+		a.processTreeCache.store(tree, rows, search, order)
+		a.openSearchedProcessFolders(tree.Open)
+	}
+	return a.processTreeCache.tree
+}
+
+// processesTreePage draws the processes as a parent/child tree. The single
+// launchd or init root is lifted, so its children are the top-level rows;
+// every branch below stays folded until a person opens it. The rows are the
+// same ones the list shows, ordered the same way, so switching views keeps
+// the order.
 func (a *App) processesTreePage(c *ui.Context, p palette, s *i18n.Strings) {
 	a.searchBar(c, p, s.Chrome.SearchHint)
 	rows := a.Model.Processes().Rows
@@ -506,23 +526,12 @@ func (a *App) processesTreePage(c *ui.Context, p palette, s *i18n.Strings) {
 		return
 	}
 
-	search := a.Model.Search()
 	modelOrder := a.Model.ProcessSort()
-	if a.processTreeCache.stale(rows, search, modelOrder) {
-		tree := a.Model.ProcessTree()
-		if !a.processTreeCache.sameRoots(tree) {
-			a.processesGeneration++
-			a.processesTree.Generation = a.processesGeneration
-		}
-		a.processTreeCache.store(tree, rows, search, modelOrder)
-		a.openSearchedProcessFolders(tree.Open)
-	}
-	tree := a.processTreeCache.tree
+	tree := a.processTree()
 	if len(tree.Roots) == 0 {
 		a.emptyForRows(c, p, s.Pages.Processes, true, a.Model.Processes().Complete)
 		return
 	}
-
 	byKey := tree.ByKey
 	roots := make([]string, len(tree.Roots))
 	for i, node := range tree.Roots {

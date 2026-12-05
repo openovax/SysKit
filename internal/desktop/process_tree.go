@@ -65,7 +65,17 @@ func (m *Model) ProcessTree() ProcessTree {
 			return 0
 		})
 	}
-	return linkProcessTree(ordered, connections, open)
+	// A search that kept every row narrowed nothing, so the init root still
+	// lifts; one that narrowed the rows says which matched, and a root among
+	// them stays a row.
+	var matchedPIDs map[int32]bool
+	if len(matched) != len(rows) {
+		matchedPIDs = make(map[int32]bool, len(matched))
+		for _, process := range matched {
+			matchedPIDs[process.PID] = true
+		}
+	}
+	return linkProcessTree(ordered, connections, open, matchedPIDs)
 }
 
 func processCompare(a, b domain.Process, order SortOrder, connections map[int32]int) int {
@@ -135,11 +145,12 @@ func withProcessAncestors(rows []domain.Process, matched []domain.Process) ([]do
 // table's order, and the roots too. A parent that is missing from the set, or
 // a chain that loops back, makes the process a root: a tree must not lose a
 // process or loop forever.
-func linkProcessTree(rows []domain.Process, connections map[int32]int, open []string) ProcessTree {
+func linkProcessTree(rows []domain.Process, connections map[int32]int, open []string, matched map[int32]bool) ProcessTree {
 	parent := make(map[int32]int32, len(rows))
 	for _, process := range rows {
 		parent[process.PID] = process.PPID
 	}
+	looping := processChainsLooping(parent)
 	type linkNode struct {
 		key      string
 		row      ProcessRow
@@ -163,11 +174,29 @@ func linkProcessTree(rows []domain.Process, connections map[int32]int, open []st
 	for _, process := range rows {
 		node := nodes[process.PID]
 		up, ok := nodes[process.PPID]
-		if !ok || up == node || processChainLoops(parent, process.PID) {
+		if !ok || looping[process.PID] {
 			roots = append(roots, node)
 			continue
 		}
 		up.children = append(up.children, node)
+	}
+	// On Unix one process — launchd or init, always PID 1 — parents
+	// everything, so a tree rooted at it has a single row to show. Its
+	// children become the roots instead, and each program and service is a
+	// top-level row. A root the search matched stays a row, and a root with
+	// nothing under it has no children to lift, so a search for launchd or
+	// init still answers. Another process that is a root of its own, as a
+	// missing parent makes one, does not put launchd back above everything.
+	for i, root := range roots {
+		if root.row.Process.PID != 1 || matched[1] || len(root.children) == 0 {
+			continue
+		}
+		lifted := make([]*linkNode, 0, len(roots)-1+len(root.children))
+		lifted = append(lifted, roots[:i]...)
+		lifted = append(lifted, root.children...)
+		lifted = append(lifted, roots[i+1:]...)
+		roots = lifted
+		break
 	}
 
 	tree := ProcessTree{
@@ -196,24 +225,67 @@ func linkProcessTree(rows []domain.Process, connections map[int32]int, open []st
 	for _, root := range tree.Roots {
 		index(root)
 	}
+	// A lifted root is no longer a row, so opening it would be an order for
+	// a folder the outline does not have.
+	if len(tree.Open) > 0 {
+		kept := tree.Open[:0]
+		for _, key := range tree.Open {
+			if _, ok := tree.ByKey[key]; ok {
+				kept = append(kept, key)
+			}
+		}
+		tree.Open = kept
+	}
 	return tree
 }
 
-// processChainLoops reports whether walking up from pid meets the same
-// process twice, which is what a PID reused as another's parent looks like.
-func processChainLoops(parent map[int32]int32, pid int32) bool {
-	walked := make(map[int32]bool, 8)
-	at := pid
-	for steps := 0; steps <= len(parent); steps++ {
-		if walked[at] {
-			return true
+// processChainsLooping names the processes whose upward chain repeats a PID
+// before it leaves the set, which is what a PID reused as another's parent
+// looks like, and what a chain running into such a loop looks like too. One
+// pass answers every row: a chain already judged is reused instead of walked
+// again.
+func processChainsLooping(parent map[int32]int32) map[int32]bool {
+	const (
+		onPath int8 = iota + 1
+		clean
+		loops
+	)
+	state := make(map[int32]int8, len(parent))
+	path := make([]int32, 0, 8)
+	for start := range parent {
+		if state[start] != 0 {
+			continue
 		}
-		walked[at] = true
-		up, ok := parent[at]
-		if !ok {
-			return false
+		path = path[:0]
+		verdict := int8(0)
+		for at := start; ; {
+			switch state[at] {
+			case onPath, loops:
+				verdict = loops
+			case clean:
+				verdict = clean
+			}
+			if verdict != 0 {
+				break
+			}
+			state[at] = onPath
+			path = append(path, at)
+			up, ok := parent[at]
+			if !ok {
+				verdict = clean
+				break
+			}
+			at = up
 		}
-		at = up
+		for _, pid := range path {
+			state[pid] = verdict
+		}
 	}
-	return true
+	looping := make(map[int32]bool)
+	for pid, marked := range state {
+		if marked == loops {
+			looping[pid] = true
+		}
+	}
+	return looping
 }

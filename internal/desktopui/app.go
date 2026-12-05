@@ -119,9 +119,7 @@ type App struct {
 	// for the same reason as portsGeneration.
 	processesGeneration uint64
 	// viewAsTree draws the process page as a parent/child tree; the list
-	// shows the same rows flat, for sorting and for finding one. The list
-	// is the default: on Unix one process parents the whole machine, and a
-	// tree folded to its roots hides every other row.
+	// shows the same rows flat, for sorting and for finding one.
 	viewAsTree bool
 	// processTreeCache holds the process tree between frames, so that a
 	// pointer moving across the window does not rebuild it.

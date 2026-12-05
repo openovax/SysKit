@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.4] - 2026-12-05
+
+### Changed
+
+- The process tree lifts launchd or init: its children are the top-level
+  rows, so each program and service is a row instead of one root that
+  parents the machine. This holds even when another process is a root of
+  its own, the page's count matches what the tree holds, and searching for
+  launchd or init itself still shows it.
+
 ## [0.5.3] - 2026-12-05
 
 ### Changed
